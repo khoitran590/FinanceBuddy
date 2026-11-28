@@ -70,10 +70,11 @@ authenticated Supabase user; the migration never guesses account ownership.
 
 ## Dashboard features
 
-The sidebar menu moves among Overview, Transactions, Plan, Accounts, Compare, and Settings,
-and shows how many transactions still need a category. On phones it folds behind the menu
-button. Each view keeps its place after saving. New accounts can start from Overview or the
-sidebar with one action to connect a bank or upload a statement.
+A sticky menu across the top moves among Overview, Transactions, Budgets & goals, Compare,
+Accounts, and Settings. Each item has an icon and a one-line description of what it is for,
+and Transactions shows how many still need a category. On phones the descriptions hide and
+the menu scrolls sideways. **Add data** (connect a bank or upload a statement) and **Account**
+(guide, log out) sit at the top right. Each view keeps its place after saving.
 
 Light and dark themes are both built in. The app follows the device setting, and anyone can
 switch under **⋮ → Settings → Theme**. Charts and custom styling change with it. Blue marks
@@ -82,12 +83,13 @@ never depends on red versus green. Public Sans and Newsreader are self-hosted fr
 `static/fonts` (SIL Open Font License), so no third-party font service is contacted.
 
 - Account-aware metrics for checking and credit-card statements, each compared with the matching previous period
-- Transfers and credit-card payments are left out of income and spending (with a toggle under **More filters**) so card purchases are not counted twice; older card payments saved as Debt Payments can be moved with one click
+- Transfers and credit-card payments are left out of income and spending (with a toggle under **Filters**) so card purchases are not counted twice; older card payments saved as Debt Payments can be moved with one click
 - Plain-language insight cards, such as price increases, fast-growing categories, and yearly subscription cost
-- Overview tabs: **Summary** (click a category or month bar to drill into its transactions), **Trends** (savings rate by month, fixed vs flexible spending, daily spending with a 7-day average, a where-the-money-went flow chart), **Habits** (day-of-week and time-of-month spending, top merchants, online vs in-store, locations), **Recurring & income** (schedule-aware recurring charges with next dates, yearly cost, and price changes; pay frequency, next payday, and income stability), and **Balances** for connected banks (net worth and its trend, cash available, safe-to-spend before payday, credit utilization per card)
-- Overview leads with Spending, quieter income and net totals, the top five spending categories, and five recent transactions. Filters are collapsed; savings rate, chart styles, custom charts, changes, unusual expenses and forecasts remain under **More spending details**. At most one insight or category-review action appears on Summary.
-- A compact date selector above Overview and Transactions (both views reveal secondary options under **Filters**; Transactions keeps merchant search visible): date ranges (this month, last month, 30 days, 3 months, year to date, 12 months, all, or custom), account and category pickers with select-all/clear, merchant search, and **More filters** for money in/out, minimum amount, and transfers, plus chips that show what is active and one Reset
-- Switchable chart styles: money in vs out as columns, lines, or net; spending by category as a donut, bars, or tile map; fixed vs flexible stacked or side by side; category trend as a heat map or lines; top merchants as bars or a table. Choices are saved with the account
+- Overview tabs: **Summary** (spending, income and net totals, the top five categories, five recent transactions, at most one insight or review action, and charts you pin with **Add a chart**), **Spending** (where it went, top merchants, a category explorer, what changed, when you spend, unusual expenses, and detailed tables), **Trends** (money in vs out, savings rate, fixed vs flexible, category by month, daily spending with a 7-day average), **Bills & income** (the next 30 days, schedule-aware recurring charges with price changes, next month's estimate, pay frequency and income stability), and **Balances** for connected banks (net worth and its trend, cash available, safe-to-spend before payday, credit utilization per card)
+- Chart cards show a title and a one-sentence takeaway; how to read each chart sits in its ⓘ tooltip
+- One filter row above Overview and Transactions: date range (this month, last month, 30 days, 3 months, year to date, 12 months, all, or custom), merchant search, and a **Filters** panel for accounts, categories, money in/out, minimum amount, tag, and transfers. Chips show what is active, with one Reset
+- Transactions views show their counts (Needs a category, Pending, Possible duplicates); **Export** downloads the filtered CSV in one click
+- Switchable chart styles: money in vs out as columns, lines, or net; spending by category as bars, a donut, a tile map, or a flow chart; fixed vs flexible stacked or side by side; category trend as a heat map or lines; top merchants as bars or a table. Choices are saved with the account
 - **Add a chart** on Summary to pin extra charts (running total, savings rate, daily spending, cash flow, weekday, time of month, top merchants, income, and more)
 - Responsive desktop tables and phone/tablet transaction cards with a direct Edit action. Editing opens a focused form, with merchant rules under **Categorize similar transactions**; single-page lists omit pagination controls
 - Transactions quick views (All, Needs a category, Pending, Possible duplicates); click a row to edit its category, create a reusable merchant rule, or split it
@@ -126,7 +128,7 @@ by this release. Production access and institution availability are controlled i
 
 Each sync also stores Plaid's cached account balances and a daily balance snapshot, which power
 the Balances tab. Synced transactions keep Plaid's merchant name, detailed category, payment
-channel, location, and pending status for the Habits tab and drill-downs; statement imports
+channel, location, and pending status for the Spending tab and drill-downs; statement imports
 simply leave those details empty.
 
 The first Transactions Sync response can contain no activity while Plaid prepares transaction history. Use **Sync transactions** again after Plaid finishes processing; subsequent syncs use a saved cursor and apply added, modified, and removed records without overwriting a category you corrected manually.

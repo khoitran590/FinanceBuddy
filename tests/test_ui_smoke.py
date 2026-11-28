@@ -331,25 +331,26 @@ def test_overview_tabs_balances_presets_and_budget_pace(tmp_path, monkeypatch):
     app.session_state['supabase_session'] = {'access_token': 'test', 'refresh_token': 'test', 'expires_at': time.time() + 3600}
     app.run()
     assert not app.exception
-    assert app.segmented_control(key='overview_view').options == ['Summary', 'Trends', 'Habits', 'Recurring & income', 'Balances']
+    assert app.segmented_control(key='overview_view').options == ['Summary', 'Spending', 'Trends', 'Bills & income', 'Balances']
     app.selectbox(key='dashboard_date_preset').set_value('All time').run()
     metrics = {metric.label: metric for metric in app.metric}
     assert [metric.label for metric in app.metric][:3] == ['Spending', 'Money in', 'Net cash flow']
-    assert any(expander.label == 'More spending details' for expander in app.expander)
-    assert any(expander.label == 'Filters' for expander in app.expander)
     assert any(button.label == 'View all transactions' for button in app.button)
     metrics = {metric.label: metric for metric in app.metric}
     assert metrics['Spending'].value == '$11,155.44'
-    assert metrics['Moved between accounts'].value == '$3,600.00'
+    assert 'Moved between accounts' not in metrics  # Secondary totals live on the Spending tab.
     assert 'Net worth' not in metrics  # Unselected views are not computed.
+    app.segmented_control(key='overview_view').set_value('Spending').run()
+    assert not app.exception
+    assert {metric.label: metric for metric in app.metric}['Moved between accounts'].value == '$3,600.00'
     app.segmented_control(key='overview_view').set_value('Balances').run()
     assert not app.exception
     metrics = {metric.label: metric for metric in app.metric}
     assert metrics['Net worth'].value == '$3,500.00'
     assert metrics['Credit utilization'].value == '25%'
-    app.segmented_control(key='overview_view').set_value('Habits').run()
+    app.segmented_control(key='overview_view').set_value('Trends').run()
     assert not app.exception
-    app.segmented_control(key='overview_view').set_value('Recurring & income').run()
+    app.segmented_control(key='overview_view').set_value('Bills & income').run()
     assert not app.exception
     assert any(r'Netflix went up from \$15.49 to \$17.99' in item.value for item in app.warning)
     app.segmented_control(key='overview_view').set_value('Summary').run()
@@ -384,8 +385,10 @@ def test_overview_tabs_balances_presets_and_budget_pace(tmp_path, monkeypatch):
     assert not app.exception
     assert next(metric for metric in app.metric if metric.label == 'Spending').value == '$2,461.99'
 
+    app.segmented_control(key='overview_view').set_value('Spending').run()
     app.selectbox(key='drilldown_category').set_value('Dining').run()
     assert not app.exception
+    app.segmented_control(key='overview_view').set_value('Summary').run()
 
     rows.append(Transaction(id='legacy', date=date(2026, 9, 21), description='Payment to Chase card',
                             amount=-50, category='Debt Payments', account_name='Checking'))
@@ -396,11 +399,14 @@ def test_overview_tabs_balances_presets_and_budget_pace(tmp_path, monkeypatch):
     assert not app.exception
     assert next(item for item in repo.get_all_saved() if item.id == 'legacy').category == 'Credit Card Payments'
 
-    for key, style in (('chart_style_cash_flow', 'Net'), ('chart_style_cash_flow', 'Lines'),
-                       ('chart_style_categories', 'Map'), ('chart_style_categories', 'Bars'),
-                       ('chart_style_fixed_flexible', 'Side by side'), ('chart_style_category_trend', 'Lines')):
-        if key in ('chart_style_fixed_flexible', 'chart_style_category_trend'):
-            app.segmented_control(key='overview_view').set_value('Trends').run()
+    for view, key, style in (
+        ('Spending', 'chart_style_categories', 'Map'), ('Spending', 'chart_style_categories', 'Flow'),
+        ('Spending', 'chart_style_categories', 'Bars'), ('Spending', 'chart_style_merchants', 'Table'),
+        ('Spending', 'chart_style_habits', 'Time of month'),
+        ('Trends', 'chart_style_cash_flow', 'Net'), ('Trends', 'chart_style_cash_flow', 'Lines'),
+        ('Trends', 'chart_style_fixed_flexible', 'Side by side'), ('Trends', 'chart_style_category_trend', 'Lines'),
+    ):
+        app.segmented_control(key='overview_view').set_value(view).run()
         app.segmented_control(key=key).set_value(style).run()
         assert not app.exception
     assert repo.get_setting('chart_preferences') is not None
@@ -626,8 +632,6 @@ def test_active_filters_show_outside_the_closed_panel_and_reset(tmp_path, monkey
     assert not app.exception
     chips = [item.value for item in app.markdown if "fb-chip" in item.value]
     assert any("Merchant: costco" in chip for chip in chips)
-    panel = next(item for item in app.expander if item.label.startswith("Filters"))
-    assert not any("Merchant: costco" in item.value for item in panel.markdown)
     app.button(key="reset_filters").click().run()
     assert not app.exception
     assert app.text_input(key="dashboard_search").value == ""
@@ -746,7 +750,7 @@ def test_recurring_charge_can_be_dismissed_and_restored(tmp_path, monkeypatch):
                     category="Health", account_name="Checking")
         for month in (6, 7, 8, 9) for name, day, amount in (("CITY GYM", 10, -40), ("STREAMFLIX", 3, -15.49))
     ])
-    app = _signed_in_app(monkeypatch, repo, "Overview", overview_view="Recurring & income")
+    app = _signed_in_app(monkeypatch, repo, "Overview", overview_view="Bills & income")
     assert not app.exception
 
     def recurring_names():

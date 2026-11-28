@@ -17,6 +17,7 @@ def inject_app_styles() -> None:
         """
         <style>
         :root {
+            --fb-bg: light-dark(#F7F5F0, #121311);
             --fb-surface: light-dark(#FFFFFF, #1B1C1A);
             --fb-surface-2: light-dark(#EFECE5, #262723);
             --fb-line: light-dark(#E3DED4, #33342F);
@@ -26,9 +27,9 @@ def inject_app_styles() -> None:
             --fb-spend: light-dark(#B8500C, #F29A5E);
             --fb-focus: light-dark(#1F5FA8, #7DB2F2);
         }
-        .block-container { padding-top: 2rem; padding-bottom: 4rem; max-width: 1360px; }
+        .block-container { padding-top: 1rem; padding-bottom: 4rem; max-width: 1360px; }
         [data-testid="stMainBlockContainer"] { font-variant-numeric: tabular-nums; }
-        h1 { letter-spacing: -0.015em; }
+        h1 { letter-spacing: -0.015em; font-size: 2rem !important; padding: .25rem 0 .5rem !important; }
         .st-key-auth_shell { max-width: 34rem; margin-inline: auto; }
         :is(button, input, select, textarea, [role="radio"], [role="combobox"], a):focus-visible {
             outline: 3px solid var(--fb-focus) !important;
@@ -114,39 +115,49 @@ def inject_app_styles() -> None:
             line-height: 1.5;
         }
 
-        /* Sidebar menu */
-        .fb-brand { display: flex; align-items: center; gap: .6rem; margin: .1rem 0 .6rem; }
-        .fb-brand-name { font-family: Newsreader, Georgia, serif; font-size: 1.45rem; font-weight: 600; }
+        /* Top navigation: replaces the sidebar */
+        [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
+        [data-testid="stExpandSidebarButton"] { display: none !important; }
+        [data-testid="stHeader"] { background: transparent; pointer-events: none; }
+        [data-testid="stHeader"] [data-testid="stToolbar"] { pointer-events: auto; }
+        /* Streamlit wraps keyed containers, so the wrapper is what must stick. */
+        [data-testid="stLayoutWrapper"]:has(> .st-key-top_nav) { position: sticky; top: 0; z-index: 990; }
+        .st-key-top_nav {
+            background: var(--fb-bg);
+            border-bottom: 1px solid var(--fb-line); margin: 0 0 .75rem; padding: .5rem 0 .25rem; gap: .15rem;
+        }
+        .st-key-top_nav [data-testid="stHorizontalBlock"] { align-items: center; }
+        .fb-brand { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+        .fb-brand-name { font-family: Newsreader, Georgia, serif; font-size: 1.3rem; font-weight: 600; }
         .fb-mark {
-            position: relative; width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+            position: relative; width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
             background: var(--fb-ink); color: var(--fb-surface); font-weight: 700;
-            display: inline-flex; align-items: center; justify-content: center; font-size: .95rem;
+            display: inline-flex; align-items: center; justify-content: center; font-size: .9rem;
         }
         .fb-mark::after {
             content: ""; position: absolute; right: 5px; bottom: 5px; width: 6px; height: 6px;
             border-radius: 50%; background: #E08A3C;
         }
-        .fb-menu-label {
-            font-size: .85rem; font-weight: 500; letter-spacing: normal;
-            color: var(--fb-muted); margin: .5rem 0 .1rem .75rem;
-        }
-        .st-key-nav_menu [data-testid="stElementContainer"], .st-key-nav_menu .stRadio { width: 100%; }
-        .st-key-nav_menu [role="radiogroup"] { gap: 2px; width: 100%; }
-        .st-key-nav_menu [role="radiogroup"] > div { width: 100%; }
+        .st-key-nav_menu [role="radiogroup"] { flex-wrap: nowrap; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+        .st-key-nav_menu [role="radiogroup"]::-webkit-scrollbar { display: none; }
         .st-key-nav_menu [data-testid="stRadioOption"] {
-            box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; padding: 0 .75rem;
-            display: flex; align-items: center; border-radius: 10px; cursor: pointer;
+            margin: 0; padding: .35rem .7rem; border-radius: 10px; cursor: pointer; flex-shrink: 0;
+            border-bottom: 2px solid transparent;
         }
+        /* Hide the radio dot; the highlighted tab shows the choice. */
         .st-key-nav_menu [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
         .st-key-nav_menu [data-testid="stRadioOption"]:hover { background: var(--fb-surface-2); }
-        .st-key-nav_menu [data-testid="stRadioOption"][data-selected="true"] { background: var(--fb-surface-2); }
-        .st-key-nav_menu [data-testid="stRadioOption"][data-selected="true"] p { color: var(--fb-ink); font-weight: 600; }
+        .st-key-nav_menu [data-testid="stRadioOption"][data-selected="true"] {
+            background: var(--fb-surface-2); border-bottom-color: var(--fb-focus);
+        }
         .st-key-nav_menu [data-testid="stRadioOption"]:has(input:focus-visible) {
             outline: 3px solid var(--fb-focus); outline-offset: 2px;
         }
-        .st-key-nav_menu [data-testid="stRadioOption"] p { font-size: 1rem; font-weight: 500; }
-        .st-key-menu_actions { gap: .1rem; }
-        [data-testid="stSidebar"] .stButton button { justify-content: flex-start; }
+        .st-key-nav_menu [data-testid="stRadioOption"] p { font-size: .95rem; font-weight: 500; white-space: nowrap; }
+        .st-key-nav_menu [data-testid="stRadioOption"][data-selected="true"] p { color: var(--fb-ink); font-weight: 600; }
+        .st-key-nav_menu [data-testid="stCaptionContainer"] p,
+        .st-key-nav_menu [data-testid="stRadioOption"] small { font-size: .72rem; color: var(--fb-muted); white-space: nowrap; }
+        [data-testid="stPopoverBody"] .stButton button { justify-content: flex-start; }
 
         /* Transactions */
         .fb-card {
@@ -217,7 +228,13 @@ def inject_app_styles() -> None:
             }
             .st-key-desktop_transactions { display:none; }
             .fb-mobile-transactions, .st-key-mobile_history_controls, .st-key-mobile_history_cards { display:block; }
-            h1 { font-size: 2rem !important; }
+            h1 { font-size: 1.6rem !important; }
+            /* Phones: keep the brand and account buttons on one line, and let the menu
+               scroll sideways as icon + name tabs without their descriptions. */
+            .st-key-top_nav > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
+            .st-key-top_nav [data-testid="stColumn"] { min-width: 0 !important; width: auto !important; }
+            .st-key-nav_menu [data-testid="stRadioCaption"] { display: none; }
+            .fb-brand-name { font-size: 1.1rem; }
             [data-testid="stMetricValue"] { font-size: 1.45rem !important; }
             .st-key-overview_totals [data-testid="stColumn"]:not(:first-child) [data-testid="stMetricValue"] {
                 font-size: clamp(1.1rem, 5vw, 1.3rem) !important;
@@ -247,10 +264,11 @@ def render_page_header(title: str, description: str | None = None) -> None:
 
 
 def render_card_header(title: str, subtitle: str | None = None, takeaway: str | None = None) -> None:
-    """A chart's heading: what it is, how to read it, and what it says right now."""
-    sub = f'<p class="fb-card-sub">{html.escape(subtitle)}</p>' if subtitle else ""
-    point = f'<p class="fb-takeaway">{html.escape(takeaway)}</p>' if takeaway else ""
-    st.markdown(f'<h3 class="fb-card-title">{html.escape(title)}</h3>{sub}{point}', unsafe_allow_html=True)
+    """A chart's heading and what it says right now; how to read it sits in the tooltip."""
+    st.markdown(f'<h3 class="fb-card-title">{html.escape(title)}</h3>', unsafe_allow_html=True,
+                help=subtitle or None)
+    if takeaway:
+        st.markdown(f'<p class="fb-takeaway">{html.escape(takeaway)}</p>', unsafe_allow_html=True)
 
 
 def format_currency(value: float) -> str:
@@ -296,19 +314,6 @@ def render_insights(insights: List[str]) -> None:
         return
     cards = "".join(f'<p class="fb-insight">{html.escape(text)}</p>' for text in insights)
     st.markdown(f'<div class="fb-insights">{cards}</div>', unsafe_allow_html=True)
-
-
-def period_label(transactions: List[Transaction]) -> str:
-    if not transactions:
-        return "No transactions match the current filters."
-    start = min(item.date for item in transactions)
-    end = max(item.date for item in transactions)
-    accounts = len({item.account_name for item in transactions})
-    account_text = f"{accounts} account" + ("s" if accounts != 1 else "")
-    return (
-        f"{start.strftime('%b %-d, %Y')}–{end.strftime('%b %-d, %Y')} · "
-        f"{len(transactions):,} transactions · {account_text}"
-    )
 
 
 def transaction_frame(transactions: Iterable[Transaction]) -> pd.DataFrame:
@@ -358,7 +363,8 @@ def render_transaction_table(
     change to stop an old position from pointing at a different transaction.
     """
     frame = transaction_frame(transactions)
-    column_order = ["Date", "Description", "Amount", "Category", "Account", "Type"]
+    # Account names already say checking or card, so the Type column stays in the CSV only.
+    column_order = ["Date", "Description", "Amount", "Category", "Account"]
     status = _status_column(transactions)
     if status:
         frame["Status"] = status
@@ -379,7 +385,6 @@ def render_transaction_table(
                 "Category": st.column_config.TextColumn(width="medium"),
                 "Description": st.column_config.TextColumn(width="medium"),
                 "Account": st.column_config.TextColumn(width="medium"),
-                "Type": st.column_config.TextColumn(width="small"),
             },
         )
 

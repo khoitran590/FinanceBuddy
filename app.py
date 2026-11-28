@@ -74,7 +74,6 @@ from src.ui.components import (
     format_currency,
     inject_app_styles,
     open_dialog,
-    period_label,
     render_card_header,
     render_insights,
     render_metrics,
@@ -88,7 +87,7 @@ from src.ui.plaid_link import render_plaid_link
 
 
 load_dotenv()
-st.set_page_config(page_title="FinanceBuddy", page_icon="💸", layout="wide")
+st.set_page_config(page_title="FinanceBuddy", page_icon="💸", layout="wide", initial_sidebar_state="collapsed")
 inject_app_styles()
 
 
@@ -694,32 +693,28 @@ def render_sample_banner() -> None:
 
 
 def render_onboarding() -> None:
-    with st.container(border=True):
-        heading, close = st.columns([5, 1])
-        heading.subheader("Welcome to FinanceBuddy")
-        heading.caption("Your financial records are restricted to your signed-in account.")
+    with st.container(border=True, key="onboarding"):
+        heading, close = st.columns([5, 1], vertical_alignment="center")
+        heading.markdown("**Welcome to FinanceBuddy.** Four steps, all from the menu above. "
+                         "Your records are private to your signed-in account.")
         if close.button(
             "Hide guide",
-            help="Dismiss this guide. You can reopen it anytime with “How FinanceBuddy works.”",
+            help="Dismiss this guide. Reopen it anytime under Account → How it works.",
             width="stretch",
         ):
             repo.set_setting("onboarding_complete", "true")
             st.session_state.show_onboarding = False
             st.rerun()
 
-        first, second, third, fourth = st.columns(4)
-        first.markdown("**1 · Add activity**")
-        first.caption("Use Accounts to connect a bank or preview a statement before saving.")
-        second.markdown("**2 · Review**")
-        second.caption("Use **Transactions** to correct categories, automatically categorize a merchant, or split a purchase.")
-        third.markdown("**3 · Understand**")
-        third.caption("Start with spending in **Overview**. Open More spending details when you want to explore further.")
-        fourth.markdown("**4 · Plan**")
-        fourth.caption("Create limits and targets in Plan, or compare statement periods.")
-        st.info(
-            "Best first step: import one statement with **Append new transactions**. "
-            "Exact duplicates are ignored, and nothing is saved until you confirm the preview."
-        )
+        steps = st.columns(4)
+        for column, (title, text) in zip(steps, (
+            ("1 · Add data", "**Add data** connects a bank or imports a statement. Nothing saves until you confirm the preview."),
+            ("2 · Review", "**Transactions** is where you fix categories, split purchases, and clear duplicates."),
+            ("3 · Understand", "**Overview** starts with a short summary. Open the other tabs to dig deeper."),
+            ("4 · Plan", "**Budgets & goals** sets monthly limits and savings targets."),
+        )):
+            column.markdown(f"**{title}**")
+            column.caption(text)
 
 
 def _selected_points(event, axis: str) -> list:
@@ -759,31 +754,22 @@ def load_balances() -> tuple[list[dict], list[dict]]:
     return accounts, history
 
 
-def render_spending_drilldown(transactions, category_event, month_event) -> None:
+def render_spending_drilldown(transactions, category_event) -> None:
     categories = [item["category"] for item in AnalyticsService.category_summary(transactions)]
     clicked_categories = [str(value) for value in _selected_points(category_event, "y")]
-    clicked_months = [str(value)[:7] for value in _selected_points(month_event, "x")]
     if st.session_state.get("drilldown_category") not in ["All categories"] + categories:
         st.session_state.pop("drilldown_category", None)
     chosen = st.selectbox(
         "Category to explore",
         ["All categories"] + categories,
         key="drilldown_category",
-        help="Or click a bar in the category or monthly chart. Double-click a chart to clear its selection.",
+        help="Or click a bar in the Where it went chart. Double-click the chart to clear its selection.",
     )
     selected_categories = clicked_categories or ([] if chosen == "All categories" else [chosen])
-    if not selected_categories and not clicked_months:
+    if not selected_categories:
         return
-    rows = [
-        item
-        for item in transactions
-        if item.amount < 0
-        and (not selected_categories or item.category in selected_categories)
-        and (not clicked_months or item.date.strftime("%Y-%m") in clicked_months)
-    ]
-    scope = " · ".join(
-        part for part in (", ".join(selected_categories), ", ".join(clicked_months)) if part
-    )
+    rows = [item for item in transactions if item.amount < 0 and item.category in selected_categories]
+    scope = ", ".join(selected_categories)
     if not rows:
         st.caption(f"No spending found for {scope}.")
         return
@@ -899,6 +885,7 @@ def render_summary_charts(analysis, history, start_date: date, end_date: date) -
     if action.button(
         "Add a chart",
         icon=":material/add_chart:",
+        type="tertiary",
         width="stretch",
         help="Choose which extra charts appear on Summary. Your choice is saved with your account.",
     ):
@@ -917,19 +904,16 @@ def render_summary_charts(analysis, history, start_date: date, end_date: date) -
                 show_chart(figure, key=f"summary_chart_{key}")
 
 
-def render_overview_summary(analysis, categories, history, start_date: date, end_date: date, extra_metrics, all_transactions) -> None:
-    category_event = None
+def render_overview_summary(analysis, categories, history, start_date: date, end_date: date, all_transactions) -> None:
     category_col, activity_col = st.columns([1.15, 1], gap="large")
     with category_col:
-        st.markdown("## Top spending categories")
+        render_card_header(
+            "Top spending categories",
+            "Each bar shows the amount and its share of all spending. Click a bar to list its transactions.",
+            category_takeaway(categories) if categories else None,
+        )
         if categories:
             top_categories = sorted(categories, key=lambda item: item["amount"], reverse=True)[:5]
-            st.markdown(
-                f'<p class="fb-takeaway">{html.escape(category_takeaway(categories))}</p>'
-                '<p class="fb-card-sub">Each bar shows the amount and its share of all spending. '
-                "Click a bar to list its transactions.</p>",
-                unsafe_allow_html=True,
-            )
             category_event = show_chart(
                 make_category_bar_chart(top_categories), on_select="rerun", selection_mode="points",
                 key="summary_top_categories",
@@ -952,7 +936,7 @@ def render_overview_summary(analysis, categories, history, start_date: date, end
         else:
             st.caption("No spending in this selection.")
     with activity_col:
-        st.markdown("## Recent activity")
+        render_card_header("Recent activity")
         recent = sorted(analysis, key=lambda item: (item.date, item.id), reverse=True)[:5]
         rows = []
         for item in recent:
@@ -961,36 +945,195 @@ def render_overview_summary(analysis, categories, history, start_date: date, end
                 '<div class="fb-activity-row"><div class="fb-activity-copy">'
                 f'<div class="fb-activity-name">{html.escape(item.description)}</div>'
                 f'<div class="fb-card-meta">{item.date.strftime("%b %-d")} · '
-                f'{html.escape(item.category)} · {html.escape(item.account_name)}{" · Pending" if item.pending else ""}</div></div>'
+                f'{html.escape(item.category)}{" · Pending" if item.pending else ""}</div></div>'
                 f'<span class="fb-activity-amount {amount_class}">{format_currency(item.amount)}</span></div>'
             )
         st.markdown('<div class="fb-activity">' + "".join(rows) + '</div>', unsafe_allow_html=True)
         st.button("View all transactions", key="summary_transactions", type="tertiary",
+                  icon=":material/arrow_forward:", icon_position="right",
                   on_click=navigate_to, args=("Transactions",))
 
-    uncategorized = next((item for item in categories if item["category"] == "Uncategorized"), None)
-    if uncategorized:
-        with st.container(key="summary_review"):
-            st.caption(
-                f"{uncategorized['transactions']} {'transaction' if uncategorized['transactions'] == 1 else 'transactions'}, totaling "
-                f"{format_currency(uncategorized['amount'])}, still {'needs' if uncategorized['transactions'] == 1 else 'need'} a category."
+    # One thing to act on or notice, never a wall of alerts.
+    with st.container(key="summary_review"):
+        uncategorized = next((item for item in categories if item["category"] == "Uncategorized"), None)
+        if uncategorized:
+            text, action = st.columns([4, 1], vertical_alignment="center")
+            count = uncategorized["transactions"]
+            text.markdown(
+                f"**{count} {'transaction needs' if count == 1 else 'transactions need'} a category** "
+                f"· {format_currency(uncategorized['amount'])}".replace("$", "\\$")
             )
-            st.button("Review categories", key="review_uncategorized", type="tertiary",
-                      on_click=navigate_to, args=("Transactions", "Needs a category"))
-    else:
-        render_insights(AnalyticsService.insights(analysis, history, limit=1, excluded=recurring_exclusions()))
-
-    with st.expander("More spending details"):
-        if extra_metrics:
-            render_metrics(extra_metrics, container_key="overview_more_totals")
+            action.button("Review", key="review_uncategorized", icon=":material/arrow_forward:",
+                          icon_position="right", width="stretch",
+                          on_click=navigate_to, args=("Transactions", "Needs a category"))
+        else:
+            render_insights(AnalyticsService.insights(analysis, history, limit=1, excluded=recurring_exclusions()))
         render_card_payment_fix(all_transactions)
-        render_overview_details(analysis, categories, history, start_date, end_date)
+
+    render_summary_charts(analysis, history, start_date, end_date)
 
 
-def render_overview_details(analysis, categories, history, start_date: date, end_date: date) -> None:
-    monthly = AnalyticsService.monthly_breakdown(analysis)
-    month_event = category_event = None
+def render_overview_spending(analysis, categories, history, start_date: date, end_date: date, extra_metrics) -> None:
+    if extra_metrics:
+        render_metrics(extra_metrics, container_key="overview_more_totals")
+    category_event = None
     left, right = st.container(key="overview_detail_charts").columns(2)
+    with left, st.container(border=True, key="fbcard_categories"):
+        # Heading first, style picker under it: side by side they squeeze each other in half-width cards.
+        title, picker = st.container(), st.container()
+        with picker:
+            style = chart_style("categories", ["Bars", "Donut", "Map", "Flow"])
+        with title:
+            total = sum(item["amount"] for item in categories)
+            render_card_header(
+                "Where it went",
+                f"{format_currency(total)} spent, split by category. "
+                + {
+                    "Bars": "Longest bar is the biggest category. Click a bar to explore it below.",
+                    "Donut": "Each slice is a category's share; small ones are grouped as Other.",
+                    "Map": "Each tile's size is its share of spending.",
+                    "Flow": "Follow money in, on the left, to what it paid for on the right. "
+                            "Thicker bands are bigger amounts.",
+                }[style],
+                category_takeaway(categories),
+            )
+        if style == "Donut":
+            show_chart(
+                make_category_donut_chart({item["category"]: item["amount"] for item in categories}),
+                key="overview_category_donut",
+            )
+        elif style == "Bars":
+            category_event = show_chart(
+                make_category_bar_chart(categories), on_select="rerun", selection_mode="points",
+                key="overview_category_chart",
+            )
+        elif style == "Map":
+            show_chart(make_category_treemap(categories), key="overview_category_map")
+        else:
+            show_chart(make_cash_flow_sankey(
+                AnalyticsService.income_sources(analysis), AnalyticsService.category_expenses(analysis),
+                dark=dark_theme(),
+            ), key="overview_category_flow")
+    with right, st.container(border=True, key="fbcard_merchants"):
+        merchants = AnalyticsService.merchant_summary(analysis, limit=10)
+        title, picker = st.container(), st.container()
+        with picker:
+            style = chart_style("merchants", ["Bars", "Table"])
+        with title:
+            render_card_header(
+                "Top merchants",
+                "The ten places that received the most of your money in these dates. "
+                "Hover a bar for the number of purchases and the average.",
+                merchant_takeaway(merchants) if merchants else None,
+            )
+        if not merchants:
+            st.caption("No spending in this selection.")
+        elif style == "Bars":
+            show_chart(make_merchant_bar_chart(merchants), key="overview_merchants")
+        else:
+            _money_table(
+                pd.DataFrame(merchants)[["merchant", "amount", "visits", "average"]].rename(
+                    columns={"merchant": "Merchant", "amount": "Spend", "visits": "Purchases",
+                             "average": "Average"}
+                ),
+                ["Spend", "Average"],
+            )
+
+    st.subheader("Explore a category")
+    render_spending_drilldown(analysis, category_event)
+
+    st.subheader("What changed")
+    changes = [item for item in AnalyticsService.category_changes(analysis) if round(abs(item["change"]), 2)]
+    if changes:
+        insight_columns = st.columns(min(3, len(changes)))
+        for column, item in zip(insight_columns, changes[:3]):
+            direction = "up" if item["change"] > 0 else "down"
+            column.metric(
+                item["category"],
+                format_currency(abs(item["change"])),
+                delta=f"{direction} vs {item['previous_month']}",
+                delta_color="inverse" if item["change"] > 0 else "normal",
+                help=(f"{changes[0]['current_month']} compared with {changes[0]['previous_month']}. "
+                      "A month still in progress is compared with the same days of the month before."),
+            )
+    else:
+        st.caption("Import at least two comparable months of activity to see category changes.")
+
+    left, right = st.columns(2)
+    with left, st.container(border=True, key="fbcard_habits"):
+        weekday = AnalyticsService.weekday_spending(analysis, start_date, end_date)
+        month_parts = AnalyticsService.week_of_month_spending(analysis, start_date, end_date)
+        title, picker = st.container(), st.container()
+        with picker:
+            style = chart_style("habits", ["Day of week", "Time of month"])
+        with title:
+            if style == "Day of week":
+                split = AnalyticsService.weekend_vs_weekday(weekday)
+                takeaway = None
+                if split and split["weekday"]:
+                    direction = "more" if split["difference"] >= 0 else "less"
+                    takeaway = (f"You spend {format_currency(split['weekend'])} per weekend day and "
+                                f"{format_currency(split['weekday'])} per weekday: "
+                                f"{abs(split['difference']):.0f}% {direction} on weekends.")
+                render_card_header("When you spend",
+                                   "What you spend on a typical Monday, Tuesday, and so on. Weekends are purple.",
+                                   takeaway)
+            else:
+                render_card_header("When you spend",
+                                   "Average spending per day in each part of the month. Rent and other "
+                                   "first-of-month bills land in Days 1–7.",
+                                   week_of_month_takeaway(month_parts))
+        show_chart(make_weekday_chart(weekday) if style == "Day of week" else make_week_of_month_chart(month_parts))
+    with right, st.container(border=True, key="fbcard_unusual"):
+        render_card_header("Unusual expenses",
+                           "One-off purchases much larger than your typical one. Regular bills like rent are left out.")
+        unusual = AnalyticsService.unusual_expenses(analysis, history, recurring_exclusions())
+        if unusual:
+            for transaction in unusual:
+                st.write(
+                    f"{transaction.date.strftime('%b %-d')} · {transaction.description} · "
+                    f"{format_currency(abs(transaction.amount))}".replace("$", "\\$")
+                )
+        else:
+            st.caption("No unusually large one-off expenses in this selection.")
+
+    with st.expander("Detailed tables"):
+        st.markdown("**By category**")
+        _money_table(
+            pd.DataFrame(categories).rename(
+                columns={"category": "Category", "amount": "Spend", "transactions": "Transactions",
+                         "share": "Share (%)", "average": "Average"}
+            ),
+            ["Spend", "Average"],
+            column_config={"Share (%)": st.column_config.NumberColumn(format="%.1f%%")},
+        )
+        channels = AnalyticsService.payment_channel_summary(analysis)
+        locations = AnalyticsService.location_summary(analysis)
+        if channels:
+            st.markdown("**Online vs in store**")
+            _money_table(
+                pd.DataFrame(channels).rename(
+                    columns={"channel": "Channel", "amount": "Spend",
+                             "transactions": "Transactions", "share": "Share (%)"}
+                ),
+                ["Spend"],
+                column_config={"Share (%)": st.column_config.NumberColumn(format="%.1f%%")},
+            )
+        if locations:
+            st.markdown("**Where you spend**")
+            _money_table(
+                pd.DataFrame(locations).rename(
+                    columns={"location": "Location", "amount": "Spend", "transactions": "Transactions"}
+                ),
+                ["Spend"],
+            )
+        if channels or locations:
+            st.caption("Channel and location details come from connected banks; imported statements don't include them.")
+
+
+def render_overview_trends(analysis, start_date: date, end_date: date) -> None:
+    monthly = AnalyticsService.monthly_breakdown(analysis)
+    left, right = st.container(key="overview_trend_row_1").columns(2)
     with left, st.container(border=True, key="fbcard_cash_flow"):
         # Heading first, style picker under it: side by side they squeeze each other in half-width cards.
         title, picker = st.container(), st.container()
@@ -1010,126 +1153,12 @@ def render_overview_details(analysis, categories, history, start_date: date, end
                     cash_flow_takeaway(monthly),
                 )
         if style == "Columns":
-            month_event = show_chart(
-                make_monthly_bar_chart(monthly), on_select="rerun", selection_mode="points",
-                key="overview_month_chart",
-            )
+            show_chart(make_monthly_bar_chart(monthly), key="overview_month_chart")
         elif style == "Lines":
             show_chart(make_monthly_line_chart(monthly), key="overview_month_lines")
         else:
-            month_event = show_chart(
-                make_monthly_net_chart(monthly), on_select="rerun", selection_mode="points",
-                key="overview_month_net",
-            )
-    with right, st.container(border=True, key="fbcard_categories"):
-        # Heading first, style picker under it: side by side they squeeze each other in half-width cards.
-        title, picker = st.container(), st.container()
-        with picker:
-            style = chart_style("categories", ["Bars", "Donut", "Map"])
-        with title:
-            total = sum(item["amount"] for item in categories)
-            render_card_header(
-                "Where it went",
-                f"{format_currency(total)} spent, split by category. "
-                + {
-                    "Bars": "Longest bar is the biggest category.",
-                    "Donut": "Each slice is a category's share; small ones are grouped as Other.",
-                    "Map": "Each tile's size is its share of spending.",
-                }[style],
-                category_takeaway(categories),
-            )
-        if style == "Donut":
-            show_chart(
-                make_category_donut_chart({item["category"]: item["amount"] for item in categories}),
-                key="overview_category_donut",
-            )
-        elif style == "Bars":
-            category_event = show_chart(
-                make_category_bar_chart(categories), on_select="rerun", selection_mode="points",
-                key="overview_category_chart",
-            )
-        else:
-            show_chart(make_category_treemap(categories), key="overview_category_map")
-
-    st.header("Explore spending")
-    st.caption("Click a bar in either chart above, or pick a category here, to see the transactions behind it.")
-    render_spending_drilldown(analysis, category_event, month_event)
-
-    render_summary_charts(analysis, history, start_date, end_date)
-
-    st.header("What changed")
-    changes = [item for item in AnalyticsService.category_changes(analysis) if round(abs(item["change"]), 2)]
-    if changes:
-        st.caption(
-            f"{changes[0]['current_month']} compared with {changes[0]['previous_month']}. "
-            "A month still in progress is compared with the same days of the month before."
-        )
-        insight_columns = st.columns(min(3, len(changes)))
-        for column, item in zip(insight_columns, changes[:3]):
-            direction = "up" if item["change"] > 0 else "down"
-            column.metric(
-                item["category"],
-                format_currency(abs(item["change"])),
-                delta=f"{direction} vs {item['previous_month']}",
-                delta_color="inverse" if item["change"] > 0 else "normal",
-            )
-    else:
-        st.caption("Import at least two comparable months of activity to see category changes.")
-
-    unusual = AnalyticsService.unusual_expenses(analysis, history, recurring_exclusions())
-    forecast = AnalyticsService.cash_flow_forecast(history, recurring_exclusions())
-    first, second = st.columns(2)
-    with first, st.container(border=True, key="fbcard_unusual"):
-        render_card_header("Unusual expenses", "One-off purchases much larger than your typical one. Regular bills like rent are left out.")
-        if unusual:
-            for transaction in unusual:
-                st.write(
-                    f"{transaction.date.strftime('%b %-d')} · {transaction.description} · "
-                    f"{format_currency(abs(transaction.amount))}".replace("$", "\\$")
-                )
-        else:
-            st.caption("No unusually large one-off expenses in this selection.")
-    with second, st.container(border=True, key="fbcard_forecast"):
-        render_card_header("Next-month estimate")
-        if forecast["months"]:
-            st.metric(
-                "Estimated money out",
-                format_currency(forecast["outflow"]),
-                help="Recurring charges expected in the next 30 days plus your average variable spending.",
-            )
-            st.caption(
-                f"Likely range {format_currency(forecast['outflow_low'])}–"
-                f"{format_currency(forecast['outflow_high'])}: "
-                f"{format_currency(forecast['recurring'])} in expected recurring charges plus "
-                f"{format_currency(forecast['variable'])} of typical variable spending, based on "
-                f"the latest {forecast['months']} complete month(s) of history.".replace("$", "\\$")
-            )
-        else:
-            st.caption("More history is needed for an estimate.")
-
-    with st.expander("Category table"):
-        st.dataframe(
-            pd.DataFrame(categories).rename(
-                columns={
-                    "category": "Category",
-                    "amount": "Spend",
-                    "transactions": "Transactions",
-                    "share": "Share (%)",
-                    "average": "Average",
-                }
-            ),
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "Spend": st.column_config.NumberColumn(format="dollar"),
-                "Share (%)": st.column_config.NumberColumn(format="%.1f%%"),
-                "Average": st.column_config.NumberColumn(format="dollar"),
-            },
-        )
-
-
-def render_overview_trends(analysis, start_date: date, end_date: date) -> None:
-    with st.container(border=True, key="fbcard_savings_rate"):
+            show_chart(make_monthly_net_chart(monthly), key="overview_month_net")
+    with right, st.container(border=True, key="fbcard_savings_rate"):
         savings = AnalyticsService.monthly_savings_rate(analysis)
         render_card_header(
             "Savings rate by month",
@@ -1138,58 +1167,25 @@ def render_overview_trends(analysis, start_date: date, end_date: date) -> None:
         )
         show_chart(make_savings_rate_chart(savings))
 
+    left, right = st.container(key="overview_trend_row_2").columns(2)
     split = AnalyticsService.fixed_vs_flexible(analysis)
-    with st.container(border=True, key="fbcard_fixed_flexible"):
-        # Heading first, style picker under it: side by side they squeeze each other in half-width cards.
+    with left, st.container(border=True, key="fbcard_fixed_flexible"):
         title, picker = st.container(), st.container()
         with title:
             render_card_header(
                 "Fixed costs vs flexible spending",
-                "Fixed costs (purple) are bills that are hard to change. Flexible spending (orange) is everything else.",
+                "Fixed costs (purple) are bills that are hard to change: housing, utilities, insurance, debt "
+                "payments, and education. Flexible spending (orange) is everything else.",
                 fixed_flexible_takeaway(split["months"]),
             )
         with picker:
             style = chart_style("fixed_flexible", ["Stacked", "Side by side"])
-        first, second, third = st.columns(3)
-        first.metric("Fixed costs", format_currency(split["fixed"]),
-                     help="Housing, utilities, insurance, debt payments, and education.")
-        second.metric("Flexible spending", format_currency(split["flexible"]),
-                      help="Everything else: day-to-day spending you have the most control over.")
-        third.metric("Fixed share", f"{split['fixed_share']:.0f}%")
+        st.caption(
+            f"Fixed {format_currency(split['fixed'])} · Flexible {format_currency(split['flexible'])} · "
+            f"{split['fixed_share']:.0f}% fixed".replace("$", "\\$")
+        )
         show_chart(make_fixed_flexible_chart(split["months"], stacked=style == "Stacked"))
-
-    with st.container(border=True, key="fbcard_daily"):
-        render_card_header(
-            "Daily spending",
-            "Faint bars are single days; the line is the average of the last 7 days, which shows whether "
-            "you're speeding up or slowing down. Very large days (like rent) are cut off at the top and labelled ▲.",
-        )
-        pace = AnalyticsService.spending_pace(analysis, start_date, end_date)
-        first, second, third = st.columns(3)
-        first.metric("Average per day", format_currency(pace["average_daily"]),
-                     help=f"Across all {pace['days']} days in the selected range.")
-        second.metric(
-            "Last 7 days, per day",
-            format_currency(pace["last_7_days"]),
-            delta=format_currency(pace["last_7_days"] - pace["average_daily"]) + " vs average",
-            delta_color="inverse",
-        )
-        third.metric("Last 30 days, per day", format_currency(pace["last_30_days"]))
-        show_chart(make_daily_spending_chart(AnalyticsService.daily_spending(analysis, start_date, end_date)))
-
-    with st.container(border=True, key="fbcard_sankey"):
-        render_card_header(
-            "Where the money went",
-            "Follow your money from left to right: where it came from, then what it paid for and what was left. "
-            "Thicker bands are bigger amounts.",
-        )
-        show_chart(make_cash_flow_sankey(
-            AnalyticsService.income_sources(analysis), AnalyticsService.category_expenses(analysis),
-            dark=dark_theme(),
-        ))
-
-    with st.container(border=True, key="fbcard_category_trend"):
-        # Heading first, style picker under it: side by side they squeeze each other in half-width cards.
+    with right, st.container(border=True, key="fbcard_category_trend"):
         title, picker = st.container(), st.container()
         with picker:
             style = chart_style("category_trend", ["Heat map", "Lines"])
@@ -1213,92 +1209,40 @@ def render_overview_trends(analysis, start_date: date, end_date: date) -> None:
         else:
             st.caption("Import at least two months to view this trend.")
 
-
-def render_overview_habits(analysis, start_date: date, end_date: date) -> None:
-    weekday = AnalyticsService.weekday_spending(analysis, start_date, end_date)
-    split = AnalyticsService.weekend_vs_weekday(weekday)
-    if split and split["weekday"]:
-        direction = "more" if split["difference"] >= 0 else "less"
-        st.info(
-            plain_dollars(f"You spend {format_currency(split['weekend'])} per weekend day and "
-            f"{format_currency(split['weekday'])} per weekday: {abs(split['difference']):.0f}% "
-            f"{direction} on weekends.")
-        )
-    left, right = st.columns(2)
-    with left, st.container(border=True, key="fbcard_weekday"):
+    with st.container(border=True, key="fbcard_daily"):
         render_card_header(
-            "Day of the week",
-            "What you spend on a typical Monday, Tuesday, and so on. Weekends are purple.",
+            "Daily spending",
+            "Faint bars are single days; the line is the average of the last 7 days, which shows whether "
+            "you're speeding up or slowing down. Very large days (like rent) are cut off at the top and labelled ▲.",
         )
-        show_chart(make_weekday_chart(weekday))
-    with right, st.container(border=True, key="fbcard_week_of_month"):
-        month_parts = AnalyticsService.week_of_month_spending(analysis, start_date, end_date)
-        render_card_header(
-            "Time of month",
-            "Average spending per day in each part of the month. Rent and other first-of-month bills land in Days 1–7.",
-            week_of_month_takeaway(month_parts),
+        pace = AnalyticsService.spending_pace(analysis, start_date, end_date)
+        first, second, third = st.columns(3)
+        first.metric("Average per day", format_currency(pace["average_daily"]),
+                     help=f"Across all {pace['days']} days in the selected range.")
+        second.metric(
+            "Last 7 days, per day",
+            format_currency(pace["last_7_days"]),
+            delta=format_currency(pace["last_7_days"] - pace["average_daily"]) + " vs average",
+            delta_color="inverse",
         )
-        show_chart(make_week_of_month_chart(month_parts))
+        third.metric("Last 30 days, per day", format_currency(pace["last_30_days"]))
+        show_chart(make_daily_spending_chart(AnalyticsService.daily_spending(analysis, start_date, end_date)))
 
-    st.header("Top merchants")
-    merchants = AnalyticsService.merchant_summary(analysis, limit=10)
-    if merchants:
-        st.markdown(
-            f'<p class="fb-takeaway">{html.escape(merchant_takeaway(merchants))}</p>'
-            '<p class="fb-card-sub">The ten places that received the most of your money in these dates. '
-            "Hover a bar for the number of purchases and the average.</p>",
-            unsafe_allow_html=True,
-        )
-        style = chart_style("merchants", ["Bars", "Table"])
-        if style == "Bars":
-            show_chart(make_merchant_bar_chart(merchants))
-        else:
-            _money_table(
-                pd.DataFrame(merchants).rename(
-                    columns={
-                        "merchant": "Merchant",
-                        "amount": "Spend",
-                        "visits": "Purchases",
-                        "average": "Average ticket",
-                        "share": "Share (%)",
-                        "category": "Category",
-                        "last_date": "Last purchase",
-                    }
-                ),
-                ["Spend", "Average ticket"],
-                column_config={
-                    "Share (%)": st.column_config.NumberColumn(format="%.1f%%"),
-                    "Last purchase": st.column_config.DateColumn(format="MMM D, YYYY"),
-                },
-            )
-    else:
-        st.caption("No spending in this selection.")
 
-    channels = AnalyticsService.payment_channel_summary(analysis)
-    locations = AnalyticsService.location_summary(analysis)
-    if channels or locations:
-        left, right = st.columns(2)
-        with left:
-            if channels:
-                st.markdown("#### Online vs in store")
-                _money_table(
-                    pd.DataFrame(channels).rename(
-                        columns={"channel": "Channel", "amount": "Spend",
-                                 "transactions": "Transactions", "share": "Share (%)"}
-                    ),
-                    ["Spend"],
-                    column_config={"Share (%)": st.column_config.NumberColumn(format="%.1f%%")},
-                )
-        with right:
-            if locations:
-                st.markdown("#### Where you spend")
-                _money_table(
-                    pd.DataFrame(locations).rename(
-                        columns={"location": "Location", "amount": "Spend", "transactions": "Transactions"}
-                    ),
-                    ["Spend"],
-                )
-        st.caption("Channel and location details come from connected banks; imported statements don't include them.")
+def render_forecast(history) -> None:
+    forecast = AnalyticsService.cash_flow_forecast(history, recurring_exclusions())
+    if not forecast["months"]:
+        return
+    st.metric(
+        "Estimated money out next month",
+        format_currency(forecast["outflow"]),
+        help=(
+            f"Likely range {format_currency(forecast['outflow_low'])}–{format_currency(forecast['outflow_high'])}: "
+            f"{format_currency(forecast['recurring'])} in expected recurring charges plus "
+            f"{format_currency(forecast['variable'])} of typical variable spending, based on "
+            f"the latest {forecast['months']} complete month(s) of history."
+        ),
+    )
 
 
 RECURRING_EXCLUSIONS_SETTING = "recurring_exclusions"
@@ -1349,13 +1293,14 @@ def render_cash_flow_timeline(active, income, history) -> None:
             unsafe_allow_html=True,
         )
         show_chart(make_cash_flow_timeline(events))
-        _money_table(
-            pd.DataFrame(events)[["date", "label", "amount", "running"]].rename(columns={
-                "date": "Date", "label": "Expected", "amount": "Amount",
-                "running": "Balance" if starting is not None else "Change from today"}),
-            ["Amount", "Balance" if starting is not None else "Change from today"],
-            column_config={"Date": st.column_config.DateColumn(format="MMM D")},
-        )
+        with st.expander("List of expected dates"):
+            _money_table(
+                pd.DataFrame(events)[["date", "label", "amount", "running"]].rename(columns={
+                    "date": "Date", "label": "Expected", "amount": "Amount",
+                    "running": "Balance" if starting is not None else "Change from today"}),
+                ["Amount", "Balance" if starting is not None else "Change from today"],
+                column_config={"Date": st.column_config.DateColumn(format="MMM D")},
+            )
     with st.expander("Starting cash" + (f" · {format_currency(starting)} as of {as_of.strftime('%b %-d')}" if starting is not None else "")):
         if as_of and as_of < today - timedelta(days=7):
             st.warning("This balance is more than a week old. Update it for an accurate timeline.")
@@ -1382,10 +1327,12 @@ def render_overview_recurring(history) -> None:
     render_cash_flow_timeline(active, income, history)
     st.header("Recurring charges")
     if active:
-        first, second, third = st.columns(3)
+        first, second, third, fourth = st.columns(4)
         first.metric("Active recurring charges", f"{len(active):,}")
         second.metric("Per month", format_currency(sum(item["monthly_cost"] for item in active)))
         third.metric("Per year", format_currency(sum(item["annual_cost"] for item in active)))
+        with fourth:
+            render_forecast(history)
         for item in active:
             if item["price_change"] > 0:
                 st.warning(
@@ -1559,13 +1506,22 @@ def render_card_payment_fix(all_transactions) -> None:
             st.error("Couldn't confirm the category changes. Retry to recover the saved result.")
 
 
+OVERVIEW_VIEWS = ["Summary", "Spending", "Trends", "Bills & income", "Balances"]
+OVERVIEW_VIEW_LABELS = {
+    "Summary": ":material/home: Summary",
+    "Spending": ":material/shopping_bag: Spending",
+    "Trends": ":material/trending_up: Trends",
+    "Bills & income": ":material/event_repeat: Bills & income",
+    "Balances": ":material/account_balance_wallet: Balances",
+}
+
+
 def render_overview(transactions, view: dict):
     if not transactions:
         st.info("No transactions match the current filters.")
         st.button("Reset filters", key="overview_empty_reset", on_click=reset_dashboard_filters)
         return
 
-    st.markdown(f'<p class="fb-period">{period_label(transactions)}</p>', unsafe_allow_html=True)
     previous_start, previous_end = view["previous_range"]
     metrics = AnalyticsService.dashboard_metrics(
         transactions, view["previous_transactions"], view["include_transfers"]
@@ -1592,16 +1548,17 @@ def render_overview(transactions, view: dict):
     history = counted(view["history_transactions"])
 
     categories = view["summary"]["categories"]
-    labels = ["Summary", "Trends", "Habits", "Recurring & income", "Balances"]
-    selected = view_switcher("Overview view", labels, "overview_view")
+    selected = view_switcher("Overview view", OVERVIEW_VIEWS, "overview_view",
+                             format_func=lambda name: OVERVIEW_VIEW_LABELS[name])
     if selected == "Summary":
         with st.container(key="overview_summary"):
-            render_overview_summary(analysis, categories, history, view["start_date"], view["end_date"], remaining, view["all_transactions"])
+            render_overview_summary(analysis, categories, history, view["start_date"], view["end_date"],
+                                    view["all_transactions"])
+    elif selected == "Spending":
+        render_overview_spending(analysis, categories, history, view["start_date"], view["end_date"], remaining)
     elif selected == "Trends":
         render_overview_trends(analysis, view["start_date"], view["end_date"])
-    elif selected == "Habits":
-        render_overview_habits(analysis, view["start_date"], view["end_date"])
-    elif selected == "Recurring & income":
+    elif selected == "Bills & income":
         render_overview_recurring(history)
     else:
         balance_accounts, balance_history = load_balances()
@@ -1883,6 +1840,21 @@ def render_duplicate_group(group) -> None:
                 st.error("Couldn't save this choice. Try again.")
 
 
+def render_transaction_dialogs(transactions) -> None:
+    """Runs last on every path, so a row click or the Add button opens its dialog in the same run."""
+    editing = active_dialog("transaction")
+    if editing:
+        selected = next((item for item in transactions if item.id == editing.get("id")), None)
+        if selected is None:
+            # Filters, splits or a bank update can remove the row being edited.
+            close_dialog()
+            st.toast("That transaction is no longer in this view.")
+        else:
+            render_transaction_editor(selected)
+    elif active_dialog("add_transaction"):
+        render_add_transaction_dialog()
+
+
 def render_transactions(transactions):
     if not transactions:
         view = st.session_state.get('tx_view', 'All')
@@ -1908,29 +1880,32 @@ def render_transactions(transactions):
         "Pending": [item for item in transactions if item.pending],
         "Possible duplicates": [item for item in transactions if item.id in duplicate_ids],
     }
-    view_col, add_col, export_col = st.container(key="tx_toolbar").columns([3, 1, 1], vertical_alignment="center")
-    add_col.button("Add transaction", icon=":material/add:", width="stretch", on_click=open_dialog,
-                   args=("add_transaction",), help="Record a cash purchase or an adjustment that isn't on a statement.")
+    view_col, add_col, export_col = st.container(key="tx_toolbar").columns([3, 1.3, 1], vertical_alignment="center")
     with view_col:
         view = view_switcher(
-            "Show", list(views), "tx_view", format_func=lambda name: name
+            "Show", list(views), "tx_view",
+            format_func=lambda name: f"{name} ({len(views[name])})" if name != "All" and views[name] else name,
         )
-    if export_col.button("Prepare CSV export", icon=":material/download:", width="stretch"):
-        st.session_state.prepared_csv = transactions_to_csv(repo.get_filtered(st.session_state.transaction_filters))
-        st.session_state.prepared_csv_query = st.session_state.transaction_query
-    if st.session_state.get("prepared_csv_query") == st.session_state.get("transaction_query") and st.session_state.get("prepared_csv"):
-        st.download_button("Download CSV", st.session_state.prepared_csv, file_name="financebuddy-transactions.csv", mime="text/csv")
-    before, after, status = st.columns([1, 1, 3])
-    if before.button("Previous page", disabled=len(st.session_state.transaction_cursors) == 1):
-        st.session_state.transaction_cursors.pop()
-        st.rerun()
-    if after.button("Next page", disabled=st.session_state.transaction_next_cursor is None):
-        st.session_state.transaction_cursors.append(st.session_state.transaction_next_cursor)
-        st.rerun()
-    status.caption(f"Page {len(st.session_state.transaction_cursors)} · up to 200 transactions per page. Duplicate suggestions use this page.")
+    add_col.button("Add transaction", icon=":material/add:", width="stretch", on_click=open_dialog,
+                   args=("add_transaction",), help="Record a cash purchase or an adjustment that isn't on a statement.")
+    export_filters = dict(st.session_state.transaction_filters)
+    export_col.download_button(
+        "Export", lambda: transactions_to_csv(repo.get_filtered(export_filters)),
+        file_name="financebuddy-transactions.csv", mime="text/csv", icon=":material/download:",
+        width="stretch", on_click="ignore", help="Download every transaction matching your filters as a CSV file.",
+    )
     shown = views[view]
     if view == "Needs a category" and shown:
         render_triage_queue()
+    if view == "Possible duplicates" and shown:
+        st.caption(
+            "Removing an imported copy points its statement row at the copy you keep, so re-importing the file "
+            "won't bring it back. Undo is then unavailable for that import. Bank copies can only be kept."
+        )
+        for group in duplicates:
+            render_duplicate_group(group)
+        render_transaction_dialogs(transactions)
+        return
     if not shown:
         st.success(
             {
@@ -1940,6 +1915,7 @@ def render_transactions(transactions):
             }.get(view, "No transactions to show.")
         )
         st.button("View all transactions", key="tx_empty_all", on_click=_show_all_transactions)
+        render_transaction_dialogs(transactions)
         return
 
     picked_row = render_transaction_table(shown, selection_key=f"transactions_table_{view}",
@@ -1951,35 +1927,27 @@ def render_transactions(transactions):
         if st.session_state.get("last_table_pick") != picked_id:
             st.session_state.last_table_pick = picked_id
             open_dialog("transaction", id=picked_id)
-    with st.container(key="tx_desktop_edit"):
+    footer = st.container(key="tx_footer")
+    edit_col, status_col, before, after = footer.columns([1.4, 2.6, 1, 1], vertical_alignment="center")
+    with edit_col, st.container(key="tx_desktop_edit"):
         target = st.session_state.get("last_table_pick")
         st.button(
-            "Edit selected transaction", icon=":material/edit:", on_click=open_dialog, args=("transaction",),
-            kwargs={"id": target if target in shown_ids else shown_ids[0]},
-            help="Edits the row you last clicked in the table, or the first row.",
+            "Edit selected transaction", icon=":material/edit:", type="tertiary", on_click=open_dialog,
+            args=("transaction",), kwargs={"id": target if target in shown_ids else shown_ids[0]},
+            help="Click a row in the table to edit it, or use this for the row you last clicked.",
         )
-    editing = active_dialog("transaction")
-    if editing:
-        selected = next((item for item in transactions if item.id == editing.get("id")), None)
-        if selected is None:
-            # Filters, splits or a bank update can remove the row being edited.
-            close_dialog()
-            st.toast("That transaction is no longer in this view.")
-        else:
-            render_transaction_editor(selected)
-    elif active_dialog("add_transaction"):
-        render_add_transaction_dialog()
-
-    with st.expander(f"Potential duplicates ({len(duplicates)})", expanded=view == "Possible duplicates"):
-        if not duplicates:
-            st.caption("No exact duplicate date, amount, merchant, and account combinations found.")
-        else:
-            st.caption(
-                "Removing an imported copy points its statement row at the copy you keep, so re-importing the file "
-                "won't bring it back. Undo is then unavailable for that import. Bank copies can only be kept."
-            )
-        for group in duplicates:
-            render_duplicate_group(group)
+    page_number = len(st.session_state.transaction_cursors)
+    has_more = st.session_state.transaction_next_cursor is not None
+    if page_number > 1 or has_more:
+        status_col.caption(f"Page {page_number} · 200 per page")
+        if before.button("Previous", icon=":material/chevron_left:", width="stretch", disabled=page_number == 1):
+            st.session_state.transaction_cursors.pop()
+            st.rerun()
+        if after.button("Next", icon=":material/chevron_right:", icon_position="right", width="stretch",
+                        disabled=not has_more):
+            st.session_state.transaction_cursors.append(st.session_state.transaction_next_cursor)
+            st.rerun()
+    render_transaction_dialogs(transactions)
 
 
 PLAN_SAVE_ERROR = "Couldn't confirm the save. Your choices are still here; retry to recover its saved result."
@@ -2283,7 +2251,7 @@ def render_goals(transactions) -> None:
 
 
 def render_plan(transactions) -> None:
-    render_page_header("Plan", "Monthly spending limits and savings goals, with what each one needs.")
+    render_page_header("Budgets & goals", "Monthly spending limits and savings goals, with what each one needs.")
     view = view_switcher("Plan view", ["Budgets", "Savings goals"], "plan_view")
     if view == "Budgets":
         render_budgets(transactions)
@@ -3030,28 +2998,23 @@ def render_filter_bar(catalog) -> dict:
     )
 
     overview_filters = st.session_state.get("nav_page", "Overview") == "Overview"
+    active_count = extra_count + sum((
+        set(selected_accounts) != set(account_options),
+        set(selected_categories) != set(category_options),
+    ))
     with st.container(key="fbcard_filters"):
-        if overview_filters:
-            st.selectbox(
-                "Date range", preset_options,
-                key="dashboard_date_preset", format_func=preset_format,
-                on_change=apply_date_preset, args=(min_date, max_date),
-                label_visibility="collapsed", help="Ranges count back from your most recent transaction.",
-            )
-        else:
-            range_col, search_col = st.container(key="filter_search_row").columns([2.6, 1], vertical_alignment="center")
-            with range_col:
-                st.selectbox(
-                    "Date range", preset_options,
-                    key="dashboard_date_preset", format_func=preset_format,
-                    on_change=apply_date_preset, args=(min_date, max_date),
-                    label_visibility="collapsed", help="Ranges count back from your most recent transaction.",
-                )
-            with search_col:
-                search = st.text_input(
-                    "Merchant search", placeholder="Search merchants, e.g. Costco",
-                    key="dashboard_search", icon=":material/search:", label_visibility="collapsed",
-                )
+        range_col, search_col, panel_col = st.container(key="filter_search_row").columns(
+            [1.6, 1.6, 1], vertical_alignment="center")
+        range_col.selectbox(
+            "Date range", preset_options,
+            key="dashboard_date_preset", format_func=preset_format,
+            on_change=apply_date_preset, args=(min_date, max_date),
+            label_visibility="collapsed", help="Ranges count back from your most recent transaction.",
+        )
+        search = search_col.text_input(
+            "Merchant search", placeholder="Search merchants, e.g. Costco",
+            key="dashboard_search", icon=":material/search:", label_visibility="collapsed",
+        )
         if st.session_state.dashboard_date_preset == "Custom":
             st.date_input(
                 "Custom dates",
@@ -3061,107 +3024,81 @@ def render_filter_bar(catalog) -> dict:
                 key="dashboard_custom_dates",
                 on_change=apply_custom_dates,
             )
+        with panel_col.popover(
+            "Filters" + (f" ({active_count})" if active_count else ""),
+            icon=":material/tune:", width="stretch",
+            help="Narrow by account, category, direction, amount, or tag.",
+        ):
+            label_col, all_col, none_col = st.columns([2, 1, 1], vertical_alignment="bottom")
+            label_col.markdown("**Accounts**")
+            all_col.button("All", key="accounts_all", type="tertiary", on_click=select_all_accounts,
+                           args=(account_options,))
+            none_col.button("None", key="accounts_none", type="tertiary", on_click=clear_account_filter)
+            selected_accounts = st.multiselect("Accounts", account_options, key="dashboard_accounts",
+                                               label_visibility="collapsed", placeholder="Choose accounts")
+            label_col, all_col, none_col = st.columns([2, 1, 1], vertical_alignment="bottom")
+            label_col.markdown("**Categories**")
+            all_col.button("All", key="categories_all", type="tertiary", on_click=select_all_categories,
+                           args=(category_options,))
+            none_col.button("None", key="categories_none", type="tertiary", on_click=clear_category_filter)
+            selected_categories = st.multiselect("Categories", category_options, key="dashboard_categories",
+                                                 label_visibility="collapsed", placeholder="Choose categories")
+            transaction_type = st.segmented_control(
+                "Money in or out", list(TRANSACTION_TYPES), key="dashboard_type", required=True
+            )
+            amount_col, tag_col = st.columns(2)
+            minimum_amount = amount_col.number_input(
+                "Minimum amount", min_value=0.0, step=10.0, key="dashboard_minimum_amount"
+            )
+            tag = tag_col.text_input("Tag", key="dashboard_tag", placeholder="e.g. japan-trip").strip().lower()
+            include_transfers = st.toggle(
+                "Include transfers & card payments",
+                key="dashboard_include_transfers",
+                help=(
+                    "Off by default: money moved between your own accounts, including credit-card "
+                    "payments, is left out of income and spending so purchases aren't counted twice."
+                ),
+            )
+            st.caption("Filters apply to Overview and Transactions. Budgets always use all spending.")
 
-        active_count = extra_count + sum((
-            set(selected_accounts) != set(account_options),
-            set(selected_categories) != set(category_options),
-            bool(st.session_state.get("dashboard_search", "").strip()),
-        ))
-        # Active filters stay visible while the panel is closed; filled once widgets have run.
-        active_chips_slot = st.container(key="active_filter_chips")
-        filter_panel = st.expander("Filters" + (f" ({active_count} active)" if active_count else ""))
-        with filter_panel:
-            if overview_filters:
-                search = st.text_input(
-                    "Merchant search", placeholder="Search merchants, e.g. Costco",
-                    key="dashboard_search", icon=":material/search:",
-                )
-            accounts_col, categories_col, more_col = st.container(key="filter_buttons").columns(3)
-            with accounts_col.popover(
-                _selection_label("accounts", selected_accounts, account_options),
-                icon=":material/account_balance:",
-                width="stretch",
-            ):
-                all_col, none_col = st.columns(2)
-                all_col.button("Select all", key="accounts_all", on_click=select_all_accounts,
-                               args=(account_options,), width="stretch")
-                none_col.button("Clear", key="accounts_none", on_click=clear_account_filter, width="stretch")
-                selected_accounts = st.multiselect("Accounts", account_options, key="dashboard_accounts")
-            with categories_col.popover(
-                _selection_label("categories", selected_categories, category_options),
-                icon=":material/category:",
-                width="stretch",
-            ):
-                all_col, none_col = st.columns(2)
-                all_col.button("Select all", key="categories_all", on_click=select_all_categories,
-                               args=(category_options,), width="stretch")
-                none_col.button("Clear", key="categories_none", on_click=clear_category_filter, width="stretch")
-                selected_categories = st.multiselect("Categories", category_options, key="dashboard_categories")
-            with more_col.popover(
-                "More filters" + (f" ({extra_count})" if extra_count else ""),
-                icon=":material/tune:",
-                width="stretch",
-            ):
-                transaction_type = st.segmented_control(
-                    "Money in or out", list(TRANSACTION_TYPES), key="dashboard_type", required=True
-                )
-                minimum_amount = st.number_input(
-                    "Minimum amount", min_value=0.0, step=10.0, key="dashboard_minimum_amount"
-                )
-                tag = st.text_input("Tag", key="dashboard_tag", placeholder="e.g. japan-trip").strip().lower()
-                include_transfers = st.toggle(
-                    "Include transfers & card payments",
-                    key="dashboard_include_transfers",
-                    help=(
-                        "Off by default: money moved between your own accounts, including credit-card "
-                        "payments, is left out of income and spending so purchases aren't counted twice."
-                    ),
-                )
-                st.caption("Filters apply to Overview and Transactions. Budgets in Plan always use all spending.")
+        start_date, end_date = st.session_state.dashboard_dates
+        query_filters = {"start": start_date.isoformat(), "end": end_date.isoformat(),
+                         "accounts": [identifier for identifier, label in account_labels.items() if label in selected_accounts],
+                         "categories": selected_categories, "type": transaction_type,
+                         "search": search.strip(), "minimum": str(money(minimum_amount))}
+        if tag:
+            query_filters["tags"] = [tag]
+        if overview_filters:
+            filtered = repo.get_filtered(query_filters)
+            filtered_count = len(filtered)
+        else:
+            query_filters["view"] = st.session_state.get("tx_view", "All")
+            query_key = json.dumps(query_filters, sort_keys=True)
+            if st.session_state.get("transaction_query") != query_key:
+                st.session_state.transaction_query = query_key
+                st.session_state.transaction_cursors = [None]
+            page_data = repo.get_page(query_filters, after=st.session_state.transaction_cursors[-1])
+            filtered, filtered_count = page_data["rows"], page_data["count"]
+            st.session_state.transaction_next_cursor = page_data["next_cursor"]
+            st.session_state.transaction_filters = query_filters
 
-            start_date, end_date = st.session_state.dashboard_dates
-            query_filters = {"start": start_date.isoformat(), "end": end_date.isoformat(),
-                             "accounts": [identifier for identifier, label in account_labels.items() if label in selected_accounts],
-                             "categories": selected_categories, "type": transaction_type,
-                             "search": search.strip(), "minimum": str(money(minimum_amount))}
-            if tag:
-                query_filters["tags"] = [tag]
-            if overview_filters:
-                filtered = repo.get_filtered(query_filters)
-                filtered_count = len(filtered)
-            else:
-                query_filters["view"] = st.session_state.get("tx_view", "All")
-                query_key = json.dumps(query_filters, sort_keys=True)
-                if st.session_state.get("transaction_query") != query_key:
-                    st.session_state.transaction_query = query_key
-                    st.session_state.transaction_cursors = [None]
-                page_data = repo.get_page(query_filters, after=st.session_state.transaction_cursors[-1])
-                filtered, filtered_count = page_data["rows"], page_data["count"]
-                st.session_state.transaction_next_cursor = page_data["next_cursor"]
-                st.session_state.transaction_filters = query_filters
-
-            chips = []
-            if set(selected_accounts) != set(account_options):
-                chips.append("Accounts: " + _selection_label("accounts", selected_accounts, account_options))
-            if set(selected_categories) != set(category_options):
-                chips.append("Categories: " + _selection_label("categories", selected_categories, category_options))
-            if transaction_type != "Both":
-                chips.append(transaction_type)
-            if search.strip():
-                chips.append(f"Merchant: {search.strip()}")
-            if minimum_amount:
-                chips.append(f"At least {format_currency(minimum_amount)}")
-            if tag:
-                chips.append(f"Tag: {tag}")
-            if include_transfers:
-                chips.append("Counting transfers & card payments")
-            date_chip = f"{start_date.strftime('%b %-d, %Y')} – {end_date.strftime('%b %-d, %Y')}"
-            count_col, chips_col = st.columns([1.5, 2.5], vertical_alignment="center")
-            count_col.caption(f"Showing {filtered_count:,} of {catalog["display_count"]:,} saved transactions")
-            chips_col.markdown(_chips_html([date_chip] + ([] if chips else ["Transfers & card payments not counted"])),
-                               unsafe_allow_html=True)
+        chips = []
+        if set(selected_accounts) != set(account_options):
+            chips.append("Accounts: " + _selection_label("accounts", selected_accounts, account_options))
+        if set(selected_categories) != set(category_options):
+            chips.append("Categories: " + _selection_label("categories", selected_categories, category_options))
+        if transaction_type != "Both":
+            chips.append(transaction_type)
+        if search.strip():
+            chips.append(f"Merchant: {search.strip()}")
+        if minimum_amount:
+            chips.append(f"At least {format_currency(minimum_amount)}")
+        if tag:
+            chips.append(f"Tag: {tag}")
+        if include_transfers:
+            chips.append("Counting transfers & card payments")
         if chips:
-            with active_chips_slot:
+            with st.container(key="active_filter_chips"):
                 chips_col, reset_col = st.columns([4, 1], vertical_alignment="center")
                 chips_col.markdown(_chips_html(chips), unsafe_allow_html=True)
                 reset_col.button(
@@ -3173,12 +3110,14 @@ def render_filter_bar(catalog) -> dict:
                     on_click=reset_dashboard_filters,
                     help="Show every date, account, and category again and clear search and amount filters.",
                 )
-    if not overview_filters:
-        st.caption(f"Showing {filtered_count:,} of {catalog["display_count"]:,} saved transactions")
+        st.caption(
+            f"{start_date.strftime('%b %-d, %Y')} – {end_date.strftime('%b %-d, %Y')} · "
+            f"Showing {filtered_count:,} of {catalog['display_count']:,} saved transactions"
+        )
     previous_range = AnalyticsService.previous_period(start_date, end_date)
     history_start = max(min_date, max_date - timedelta(days=366))
     history_filters = {**query_filters, "start": history_start.isoformat(), "end": max_date.isoformat()}
-    history = repo.get_filtered(history_filters) if overview_filters and st.session_state.get("overview_view", "Summary") in ("Summary", "Recurring & income", "Balances") else []
+    history = repo.get_filtered(history_filters) if overview_filters and st.session_state.get("overview_view", "Summary") in ("Summary", "Spending", "Bills & income", "Balances") else []
     return {
         "filtered": filtered, "start_date": start_date, "end_date": end_date,
         "previous_range": previous_range,
@@ -3188,10 +3127,15 @@ def render_filter_bar(catalog) -> dict:
     }
 
 
-PAGES = ["Overview", "Transactions", "Plan", "Accounts", "Compare", "Settings"]
-PAGE_INTROS = {
-    "Overview": "Your spending at a glance.",
-    "Transactions": "Search, review, and correct individual activity.",
+PAGES = ["Overview", "Transactions", "Plan", "Compare", "Accounts", "Settings"]
+# Menu name, icon, and the one-line reason to open each section.
+NAV_ITEMS = {
+    "Overview": ("Overview", "space_dashboard", "Your money at a glance"),
+    "Transactions": ("Transactions", "receipt_long", "Review and fix categories"),
+    "Plan": ("Budgets & goals", "savings", "Spending limits, savings targets"),
+    "Compare": ("Compare", "compare_arrows", "Month against month"),
+    "Accounts": ("Accounts", "account_balance", "Connect banks, import files"),
+    "Settings": ("Settings", "settings", "Backups and category rules"),
 }
 
 try:
@@ -3210,65 +3154,53 @@ account_label = str(
     or "Your account"
 )
 
-with st.sidebar:
-    st.markdown(
+
+def menu_label(name: str) -> str:
+    label, icon, _ = NAV_ITEMS[name]
+    badge = f" ({needs_review})" if name == "Transactions" and needs_review else ""
+    return f":material/{icon}: {label}{badge}"
+
+
+with st.container(key="top_nav"):
+    brand, actions = st.columns([4, 1.5], vertical_alignment="center")
+    brand.markdown(
         '<div class="fb-brand"><span class="fb-mark" aria-hidden="true">F</span>'
         '<span class="fb-brand-name">FinanceBuddy</span></div>',
         unsafe_allow_html=True,
     )
     with st.container(key="nav_menu"):
-        def menu_label(name: str) -> str:
-            return f"{name} ({needs_review} to review)" if name == "Transactions" and needs_review else name
-
         keep_choice("nav_page", PAGES, menu_label)
         page = st.radio(
             "Menu",
             PAGES,
             key="nav_page",
+            horizontal=True,
             label_visibility="collapsed",
             format_func=menu_label,
+            captions=[NAV_ITEMS[name][2] for name in PAGES],
             on_change=close_dialog,
         )
-    st.markdown('<p class="fb-menu-label">Add data</p>', unsafe_allow_html=True)
-    menu_actions = st.container(key="menu_actions")
-    menu_actions.button(
-        "Connect a bank",
-        key="menu_connect_bank",
-        icon=":material/add_link:",
-        type="tertiary",
-        on_click=navigate_to,
-        args=("Accounts", "Bank connections"),
-    )
-    menu_actions.button(
-        "Upload a statement",
-        key="menu_upload_statement",
-        icon=":material/upload_file:",
-        type="tertiary",
-        on_click=navigate_to,
-        args=("Accounts", "Import statement"),
-    )
-    st.divider()
-    if st.button(
-        "How it works",
-        key="menu_guide",
-        icon=":material/help:",
-        type="tertiary",
-        help="Open the getting-started guide and a short explanation of the main workflow.",
-    ):
-        st.session_state.show_onboarding = True
-    st.caption(f"Signed in as {account_label}")
-    if st.button(
-        "Log out",
-        icon=":material/logout:",
-        help="End this browser's FinanceBuddy login session.",
-    ):
-        try:
-            auth.sign_out(session["access_token"])
-        except SupabaseError:
-            pass
-        _clear_supabase_session()
-        st.rerun()
-    st.caption("Light or dark follows your device. Switch it anytime under ⋮ → Settings.")
+    add_col, account_col = actions.columns(2, gap="small")
+    with add_col.popover("Add data", icon=":material/add:", width="stretch",
+                         help="Bring in transactions from a bank or a statement file."):
+        st.button("Connect a bank", key="menu_connect_bank", icon=":material/add_link:", type="tertiary",
+                  on_click=navigate_to, args=("Accounts", "Bank connections"))
+        st.button("Upload a statement", key="menu_upload_statement", icon=":material/upload_file:",
+                  type="tertiary", on_click=navigate_to, args=("Accounts", "Import statement"))
+    with account_col.popover("Account", icon=":material/account_circle:", width="stretch"):
+        st.caption(f"Signed in as {account_label}")
+        if st.button("How it works", key="menu_guide", icon=":material/help:", type="tertiary",
+                     help="Reopen the short getting-started guide."):
+            st.session_state.show_onboarding = True
+        if st.button("Log out", icon=":material/logout:", type="tertiary",
+                     help="End this browser's FinanceBuddy login session."):
+            try:
+                auth.sign_out(session["access_token"])
+            except SupabaseError:
+                pass
+            _clear_supabase_session()
+            st.rerun()
+        st.caption("Light or dark follows your device. Change it under ⋮ → Settings.")
 
 show_onboarding = (
     repo.get_setting("onboarding_complete", "false") != "true"
@@ -3279,7 +3211,7 @@ if show_onboarding:
 render_sample_banner()
 
 if page in ("Overview", "Transactions"):
-    render_page_header(page, PAGE_INTROS[page])
+    render_page_header(NAV_ITEMS[page][0])
     if not catalog["count"]:
         render_start_actions()
     else:
