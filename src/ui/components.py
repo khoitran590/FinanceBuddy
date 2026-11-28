@@ -26,63 +26,82 @@ def inject_app_styles() -> None:
             --fb-income: light-dark(#1F5FA8, #7DB2F2);
             --fb-spend: light-dark(#B8500C, #F29A5E);
             --fb-focus: light-dark(#1F5FA8, #7DB2F2);
+            /* One spacing scale and one radius for the whole app. */
+            --fb-s1: .25rem; --fb-s2: .5rem; --fb-s3: .75rem; --fb-s4: 1rem; --fb-s5: 1.5rem; --fb-s6: 2rem;
+            --fb-radius: 12px;
+            --fb-sans: "Public Sans", system-ui, sans-serif;
         }
-        .block-container { padding-top: 1rem; padding-bottom: 4rem; max-width: 1360px; }
+        .block-container { padding-top: var(--fb-s4); padding-bottom: 4rem; max-width: 1280px; }
         [data-testid="stMainBlockContainer"] { font-variant-numeric: tabular-nums; }
-        h1 { letter-spacing: -0.015em; font-size: 2rem !important; padding: .25rem 0 .5rem !important; }
         .st-key-auth_shell { max-width: 34rem; margin-inline: auto; }
         :is(button, input, select, textarea, [role="radio"], [role="combobox"], a):focus-visible {
             outline: 3px solid var(--fb-focus) !important;
             outline-offset: 2px;
         }
+        ::selection { background: var(--fb-focus); color: var(--fb-surface); }
+        input, textarea { caret-color: var(--fb-focus); }
 
-        /* Page header */
-        .fb-page-sub { color: var(--fb-muted); margin: -.6rem 0 .25rem; font-size: 1rem; }
-        .fb-period { color: var(--fb-muted); margin: 0 0 .75rem; }
-
-        /* Cards: metrics and every container keyed fbcard_* */
-        [data-testid="stMetric"] {
-            background: transparent;
-            border: 0;
-            border-radius: 0;
-            padding: .65rem 0;
+        /* Type hierarchy: page title, section, sub-section, card title. Nothing else. */
+        [data-testid="stMainBlockContainer"] h1 {
+            font-size: 2rem !important; letter-spacing: -0.015em; line-height: 1.2;
+            padding: var(--fb-s2) 0 0 !important; margin: 0 !important;
         }
-        [data-testid="stMetricLabel"] p { font-weight: 600; }
-        [data-testid="stMetricLabel"] * { white-space: normal !important; overflow: visible !important; }
-        [data-testid="stMetricValue"] { font-size: clamp(1.35rem, 1.9vw, 2rem) !important; }
-        [data-testid="stMetricValue"] * { overflow: visible !important; text-overflow: clip !important; }
-        [class*="st-key-fbcard"] { background: var(--fb-surface); }
-        .fb-card-sub { color: var(--fb-muted); font-size: .85rem; margin: .1rem 0 0; }
+        [data-testid="stMainBlockContainer"] :is(h2, h3):not(.fb-card-title) {
+            font-family: var(--fb-sans) !important; font-size: 1.2rem !important; font-weight: 600 !important;
+            letter-spacing: normal; line-height: 1.35; padding: var(--fb-s5) 0 0 !important; margin: 0 !important;
+            overflow-wrap: anywhere;
+        }
+        [data-testid="stMainBlockContainer"] :is(h4, h5, h6) {
+            font-family: var(--fb-sans) !important; font-size: 1rem !important; font-weight: 600 !important;
+            letter-spacing: normal; padding: var(--fb-s3) 0 0 !important; margin: 0 !important;
+        }
+        /* A heading with an action beside it: the row takes the section spacing, so the
+           heading and button line up on one center line. */
+        [data-testid="stColumn"] :is(h2, h3):not(.fb-card-title) { padding-top: 0 !important; }
+        [data-testid="stHorizontalBlock"]:has(:is(h2, h3):not(.fb-card-title)) { margin-top: var(--fb-s5); }
+        .fb-card-title {
+            font-family: var(--fb-sans) !important; font-size: 1rem !important; font-weight: 600 !important;
+            line-height: 1.35; padding: 0 !important; margin: 0 !important;
+        }
+        .fb-page-sub { color: var(--fb-muted); margin: 0; font-size: .95rem; }
+        .fb-card-sub { color: var(--fb-muted); font-size: .85rem; margin: 0; }
+
+        /* Cards: every bordered container is keyed fbcard_* and looks the same. */
+        [class*="st-key-fbcard"] {
+            background: var(--fb-surface); border-radius: var(--fb-radius) !important;
+            padding: var(--fb-s4) var(--fb-s5) !important; gap: var(--fb-s3) !important;
+        }
+        /* Streamlit pulls each markdown block up by 1rem to cancel a paragraph margin. The app's
+           own blocks have no such margin, so undo the pull and let the layout gap do the spacing. */
+        [data-testid="stMarkdownContainer"]:has([class*="fb-"]) { margin-bottom: 0 !important; }
+        /* Cards side by side share one height, so rows read as a grid. */
+        [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child:has(> [class*="st-key-fbcard"]) {
+            flex: 1 1 auto;
+        }
+        [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:only-child > [class*="st-key-fbcard"] {
+            flex: 1 1 auto;
+        }
         /* The one-sentence reading of a chart, shown between its heading and the chart. */
-        .fb-takeaway { margin: .55rem 0 .15rem; padding-left: .7rem; line-height: 1.45;
+        .fb-takeaway { margin: 0; padding-left: var(--fb-s3); line-height: 1.45;
             border-left: 3px solid var(--fb-income); font-size: .95rem; }
 
-        /* Overview: let the spending total and activity carry the hierarchy. */
-        .st-key-overview_totals [data-testid="stMetric"] {
-            background: transparent; border: 0; border-radius: 0; padding: .4rem 0 .8rem;
-        }
+        /* Metrics: one label style, one value size; only the headline total is larger. */
+        [data-testid="stMetric"] { background: transparent; border: 0; border-radius: 0; padding: 0; }
+        [data-testid="stMetricLabel"] p { font-weight: 600; font-size: .85rem !important; color: var(--fb-muted); }
+        [data-testid="stMetricLabel"] * { white-space: normal !important; overflow: visible !important; }
+        [data-testid="stMetricValue"] { font-size: 1.6rem !important; line-height: 1.25; }
+        [data-testid="stMetricValue"] * { overflow: visible !important; text-overflow: clip !important; }
         .st-key-overview_totals [data-testid="stColumn"]:first-child [data-testid="stMetricValue"] {
-            font-size: clamp(2rem, 3vw, 2.75rem) !important;
+            font-size: 2.5rem !important;
         }
-        .st-key-overview_totals [data-testid="stColumn"]:not(:first-child) [data-testid="stMetricValue"] {
-            font-size: 1.5rem !important;
-        }
+
+        /* Summary lists */
         .fb-activity-row { display: flex; align-items: center; justify-content: space-between;
-            gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--fb-line); }
+            gap: var(--fb-s4); padding: var(--fb-s3) 0; border-bottom: 1px solid var(--fb-line); }
         .fb-activity-row:last-child { border-bottom: 0; }
         .fb-activity-copy { min-width: 0; }
         .fb-activity-name { font-weight: 500; overflow-wrap: anywhere; }
         .fb-activity-amount { flex-shrink: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-        .st-key-summary_review { border-top: 1px solid var(--fb-line); padding-top: .75rem; }
-        .st-key-overview_summary h2 {
-            font-family: "Public Sans", system-ui, sans-serif !important; font-size: 1.25rem !important;
-            font-weight: 600; letter-spacing: normal;
-        }
-        ::selection { background: var(--fb-focus); color: var(--fb-surface); }
-        input, textarea { caret-color: var(--fb-focus); }
-        [data-testid="stMainBlockContainer"] h2 { overflow-wrap: anywhere; }
-        .fb-card-title { font-family: "Public Sans", system-ui, sans-serif !important;
-            font-size: 1.05rem !important; font-weight: 600 !important; padding: 0 !important; margin: 0; }
         @media (max-width: 640px) {
             input, textarea { font-size: 1rem !important; }
         }
@@ -92,28 +111,20 @@ def inject_app_styles() -> None:
         }
 
         /* Filter bar */
-        .st-key-fbcard_filters [data-testid="stHorizontalBlock"] { align-items: center; }
-        .fb-chips { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; min-height: 2rem; }
+        .st-key-filter_bar { gap: var(--fb-s2); }
+        .st-key-filter_bar [data-testid="stHorizontalBlock"] { align-items: center; }
+        .fb-chips { display: flex; flex-wrap: wrap; gap: var(--fb-s2); align-items: center; min-height: 2rem; }
         .fb-chip {
-            display: inline-flex; align-items: center; min-height: 1.9rem; padding: 0 .75rem;
+            display: inline-flex; align-items: center; min-height: 1.9rem; padding: 0 var(--fb-s3);
             border-radius: 999px; background: var(--fb-surface-2); font-size: .85rem;
         }
-        .fb-count { font-size: .9rem; color: var(--fb-muted); margin-right: .25rem; }
-        .fb-count strong { color: var(--fb-ink); font-weight: 600; }
 
         /* Plain-language insights */
         .fb-insights {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-            gap: .75rem;
-            margin: .25rem 0 1rem;
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+            gap: var(--fb-s3); margin: 0;
         }
-        .fb-insight {
-            margin: 0;
-            padding: .65rem 0;
-            background: transparent;
-            line-height: 1.5;
-        }
+        .fb-insight { margin: 0; line-height: 1.5; }
 
         /* Top navigation: replaces the sidebar */
         [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
@@ -123,14 +134,14 @@ def inject_app_styles() -> None:
         /* Streamlit wraps keyed containers, so the wrapper is what must stick. */
         [data-testid="stLayoutWrapper"]:has(> .st-key-top_nav) { position: sticky; top: 0; z-index: 990; }
         .st-key-top_nav {
-            background: var(--fb-bg);
-            border-bottom: 1px solid var(--fb-line); margin: 0 0 .75rem; padding: .5rem 0 .25rem; gap: .15rem;
+            background: var(--fb-bg); border-bottom: 1px solid var(--fb-line);
+            padding: var(--fb-s3) 0 var(--fb-s2); gap: var(--fb-s4) !important;
         }
         .st-key-top_nav [data-testid="stHorizontalBlock"] { align-items: center; }
-        .fb-brand { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
-        .fb-brand-name { font-family: Newsreader, Georgia, serif; font-size: 1.3rem; font-weight: 600; }
+        .fb-brand { display: flex; align-items: center; gap: var(--fb-s2); white-space: nowrap; }
+        .fb-brand-name { font-family: Newsreader, Georgia, serif; font-size: 1.35rem; font-weight: 600; }
         .fb-mark {
-            position: relative; width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+            position: relative; width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
             background: var(--fb-ink); color: var(--fb-surface); font-weight: 700;
             display: inline-flex; align-items: center; justify-content: center; font-size: .9rem;
         }
@@ -138,11 +149,10 @@ def inject_app_styles() -> None:
             content: ""; position: absolute; right: 5px; bottom: 5px; width: 6px; height: 6px;
             border-radius: 50%; background: #E08A3C;
         }
-        .st-key-nav_menu [role="radiogroup"] { flex-wrap: nowrap; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-        .st-key-nav_menu [role="radiogroup"]::-webkit-scrollbar { display: none; }
+        .st-key-nav_menu [role="radiogroup"] { flex-wrap: nowrap; gap: var(--fb-s1); }
         .st-key-nav_menu [data-testid="stRadioOption"] {
-            margin: 0; padding: .35rem .7rem; border-radius: 10px; cursor: pointer; flex-shrink: 0;
-            border-bottom: 2px solid transparent;
+            margin: 0; padding: var(--fb-s2) var(--fb-s3); border-radius: 10px;
+            cursor: pointer; flex-shrink: 0; border-bottom: 2px solid transparent;
         }
         /* Hide the radio dot; the highlighted tab shows the choice. */
         .st-key-nav_menu [data-testid="stRadioOption"] > div > div:first-child:not([data-testid]) { display: none; }
@@ -155,8 +165,22 @@ def inject_app_styles() -> None:
         }
         .st-key-nav_menu [data-testid="stRadioOption"] p { font-size: .95rem; font-weight: 500; white-space: nowrap; }
         .st-key-nav_menu [data-testid="stRadioOption"][data-selected="true"] p { color: var(--fb-ink); font-weight: 600; }
-        .st-key-nav_menu [data-testid="stCaptionContainer"] p,
-        .st-key-nav_menu [data-testid="stRadioOption"] small { font-size: .72rem; color: var(--fb-muted); white-space: nowrap; }
+        /* Each item's description is a tooltip that appears after the pointer rests on it for
+           3 seconds. It stays in the page, so screen readers still announce it with the item. */
+        .st-key-nav_menu [data-testid="stRadioCaption"] {
+            position: absolute; top: calc(100% + var(--fb-s2)); left: 50%; z-index: 1000;
+            margin: 0 !important; padding: var(--fb-s1) var(--fb-s3); border-radius: 8px;
+            background: var(--fb-ink); box-shadow: 0 4px 14px rgb(0 0 0 / .18);
+            opacity: 0; pointer-events: none; transform: translate(-50%, -3px);
+            transition: opacity .15s ease, transform .15s ease; transition-delay: 0s;
+        }
+        .st-key-nav_menu [data-testid="stRadioCaption"] p {
+            color: var(--fb-bg) !important; font-size: .8rem; white-space: nowrap; margin: 0;
+        }
+        .st-key-nav_menu [data-testid="stRadioGroup"] > div { position: relative; }
+        .st-key-nav_menu [data-testid="stRadioGroup"] > div:hover [data-testid="stRadioCaption"] {
+            opacity: 1; transform: translate(-50%, 0); transition-delay: 3s;
+        }
         [data-testid="stPopoverBody"] .stButton button { justify-content: flex-start; }
 
         /* Transactions */
@@ -177,12 +201,12 @@ def inject_app_styles() -> None:
         .fb-progress-label { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem 1rem; }
         .fb-progress-label strong { min-width:0; overflow-wrap:anywhere; }
         .fb-progress-label > span { font-variant-numeric:tabular-nums; }
-        .fb-budget-meta { color: var(--fb-muted); font-size:.85rem; margin: -.4rem 0 .9rem; }
+        .fb-budget-meta { color: var(--fb-muted); font-size:.85rem; margin: 0; }
 
         /* Adapt to the available content width, including an open sidebar. */
         [data-testid="stMainBlockContainer"] { container-type: inline-size; }
         .st-key-tx_toolbar [role="radiogroup"] { flex-wrap: wrap; }
-        .st-key-fbcard_filters [data-testid="stButtonGroup"] [role="radiogroup"] { flex-wrap: wrap; }
+        .st-key-filter_bar [data-testid="stButtonGroup"] [role="radiogroup"] { flex-wrap: wrap; }
         .fb-card-meta { overflow-wrap: anywhere; }
         [role="dialog"] { max-height: calc(100dvh - 2rem); overflow-y: auto; }
         @media (pointer: coarse), (max-width: 900px) {
@@ -215,10 +239,6 @@ def inject_app_styles() -> None:
             > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
                 width: 100% !important; flex: 1 1 auto !important;
             }
-            .st-key-filter_buttons [data-testid="stHorizontalBlock"] {
-                display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem;
-            }
-            .st-key-filter_buttons [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; }
         }
         @media (max-width: 640px) {
             .block-container {
@@ -228,28 +248,31 @@ def inject_app_styles() -> None:
             }
             .st-key-desktop_transactions { display:none; }
             .fb-mobile-transactions, .st-key-mobile_history_controls, .st-key-mobile_history_cards { display:block; }
-            h1 { font-size: 1.6rem !important; }
+            [data-testid="stMainBlockContainer"] h1 { font-size: 1.6rem !important; }
             /* Phones: keep the brand and account buttons on one line, and let the menu
                scroll sideways as icon + name tabs without their descriptions. */
             .st-key-top_nav > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
             .st-key-top_nav [data-testid="stColumn"] { min-width: 0 !important; width: auto !important; }
             .st-key-nav_menu [data-testid="stRadioCaption"] { display: none; }
+            .st-key-nav_menu [role="radiogroup"] { overflow-x: auto; scrollbar-width: none; }
+            .st-key-nav_menu [role="radiogroup"]::-webkit-scrollbar { display: none; }
             .fb-brand-name { font-size: 1.1rem; }
-            [data-testid="stMetricValue"] { font-size: 1.45rem !important; }
-            .st-key-overview_totals [data-testid="stColumn"]:not(:first-child) [data-testid="stMetricValue"] {
-                font-size: clamp(1.1rem, 5vw, 1.3rem) !important;
+            [data-testid="stMetricValue"] { font-size: 1.35rem !important; }
+            .st-key-overview_totals [data-testid="stColumn"]:first-child [data-testid="stMetricValue"] {
+                font-size: 2rem !important;
             }
+            [class*="st-key-fbcard"] { padding: var(--fb-s4) !important; }
             .st-key-overview_totals .st-key-fb_metrics [data-testid="stColumn"]:first-child {
                 grid-column: 1 / -1;
             }
-            /* Two-up key numbers and filter buttons instead of one long column. */
-            :is(.st-key-fb_metrics, .st-key-filter_buttons) [data-testid="stHorizontalBlock"] {
+            /* Two-up key numbers instead of one long column. */
+            .st-key-fb_metrics [data-testid="stHorizontalBlock"] {
                 display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem;
             }
-            :is(.st-key-fb_metrics, .st-key-filter_buttons) [data-testid="stColumn"] {
+            .st-key-fb_metrics [data-testid="stColumn"] {
                 width: auto !important; min-width: 0 !important;
             }
-            .st-key-fbcard_filters [data-testid="stButtonGroup"] [role="radiogroup"] { flex-wrap: wrap; }
+            .st-key-filter_bar [data-testid="stButtonGroup"] [role="radiogroup"] { flex-wrap: wrap; }
         }
         </style>
         """,

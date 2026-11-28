@@ -683,7 +683,7 @@ def render_sample_banner() -> None:
         return
     if not loaded:
         return
-    with st.container(border=True, key="sample_banner"):
+    with st.container(border=True, key="fbcard_sample_banner"):
         text, action = st.columns([4, 1], vertical_alignment="center")
         text.markdown("**You're exploring sample data.** Accounts ending in “· demo” are made up.")
         action.button("Clear sample data", key="clear_sample", width="stretch",
@@ -693,7 +693,7 @@ def render_sample_banner() -> None:
 
 
 def render_onboarding() -> None:
-    with st.container(border=True, key="onboarding"):
+    with st.container(border=True, key="fbcard_onboarding"):
         heading, close = st.columns([5, 1], vertical_alignment="center")
         heading.markdown("**Welcome to FinanceBuddy.** Four steps, all from the menu above. "
                          "Your records are private to your signed-in account.")
@@ -763,6 +763,7 @@ def render_spending_drilldown(transactions, category_event) -> None:
         "Category to explore",
         ["All categories"] + categories,
         key="drilldown_category",
+        label_visibility="collapsed",
         help="Or click a bar in the Where it went chart. Double-click the chart to clear its selection.",
     )
     selected_categories = clicked_categories or ([] if chosen == "All categories" else [chosen])
@@ -774,7 +775,7 @@ def render_spending_drilldown(transactions, category_event) -> None:
         st.caption(f"No spending found for {scope}.")
         return
     total = sum(abs(item.amount) for item in rows)
-    with st.container(border=True):
+    with st.container(border=True, key="fbcard_drilldown"):
         st.markdown(f"**{scope}**")
         first, second, third = st.columns(3)
         first.metric("Spent", format_currency(total))
@@ -880,12 +881,11 @@ def summary_chart_figure(key: str, analysis, history, start_date: date, end_date
 
 
 def render_summary_charts(analysis, history, start_date: date, end_date: date) -> None:
-    heading, action = st.columns([3, 1], vertical_alignment="bottom")
+    heading, action = st.columns([3, 1], vertical_alignment="center")
     heading.subheader("Your charts")
     if action.button(
         "Add a chart",
         icon=":material/add_chart:",
-        type="tertiary",
         width="stretch",
         help="Choose which extra charts appear on Summary. Your choice is saved with your account.",
     ):
@@ -905,8 +905,8 @@ def render_summary_charts(analysis, history, start_date: date, end_date: date) -
 
 
 def render_overview_summary(analysis, categories, history, start_date: date, end_date: date, all_transactions) -> None:
-    category_col, activity_col = st.columns([1.15, 1], gap="large")
-    with category_col:
+    category_col, activity_col = st.columns([1.15, 1])
+    with category_col, st.container(border=True, key="fbcard_top_categories"):
         render_card_header(
             "Top spending categories",
             "Each bar shows the amount and its share of all spending. Click a bar to list its transactions.",
@@ -935,7 +935,7 @@ def render_overview_summary(analysis, categories, history, start_date: date, end
                 )
         else:
             st.caption("No spending in this selection.")
-    with activity_col:
+    with activity_col, st.container(border=True, key="fbcard_recent_activity"):
         render_card_header("Recent activity")
         recent = sorted(analysis, key=lambda item: (item.date, item.id), reverse=True)[:5]
         rows = []
@@ -953,22 +953,26 @@ def render_overview_summary(analysis, categories, history, start_date: date, end
                   icon=":material/arrow_forward:", icon_position="right",
                   on_click=navigate_to, args=("Transactions",))
 
-    # One thing to act on or notice, never a wall of alerts.
-    with st.container(key="summary_review"):
-        uncategorized = next((item for item in categories if item["category"] == "Uncategorized"), None)
-        if uncategorized:
-            text, action = st.columns([4, 1], vertical_alignment="center")
-            count = uncategorized["transactions"]
-            text.markdown(
-                f"**{count} {'transaction needs' if count == 1 else 'transactions need'} a category** "
-                f"· {format_currency(uncategorized['amount'])}".replace("$", "\\$")
-            )
-            action.button("Review", key="review_uncategorized", icon=":material/arrow_forward:",
-                          icon_position="right", width="stretch",
-                          on_click=navigate_to, args=("Transactions", "Needs a category"))
-        else:
-            render_insights(AnalyticsService.insights(analysis, history, limit=1, excluded=recurring_exclusions()))
-        render_card_payment_fix(all_transactions)
+    # One thing to act on or notice, never a wall of alerts; no card when there is nothing.
+    uncategorized = next((item for item in categories if item["category"] == "Uncategorized"), None)
+    insights = [] if uncategorized else AnalyticsService.insights(
+        analysis, history, limit=1, excluded=recurring_exclusions())
+    card_payments = card_payment_candidates(all_transactions)
+    if uncategorized or insights or card_payments:
+        with st.container(border=True, key="fbcard_summary_review"):
+            if uncategorized:
+                text, action = st.columns([4, 1], vertical_alignment="center")
+                count = uncategorized["transactions"]
+                text.markdown(
+                    f"**{count} {'transaction needs' if count == 1 else 'transactions need'} a category** "
+                    f"· {format_currency(uncategorized['amount'])}".replace("$", "\\$")
+                )
+                action.button("Review", key="review_uncategorized", icon=":material/arrow_forward:",
+                              icon_position="right", width="stretch",
+                              on_click=navigate_to, args=("Transactions", "Needs a category"))
+            else:
+                render_insights(insights)
+            render_card_payment_fix(card_payments)
 
     render_summary_charts(analysis, history, start_date, end_date)
 
@@ -1042,25 +1046,39 @@ def render_overview_spending(analysis, categories, history, start_date: date, en
     st.subheader("Explore a category")
     render_spending_drilldown(analysis, category_event)
 
-    st.subheader("What changed")
-    changes = [item for item in AnalyticsService.category_changes(analysis) if round(abs(item["change"]), 2)]
-    if changes:
-        insight_columns = st.columns(min(3, len(changes)))
-        for column, item in zip(insight_columns, changes[:3]):
-            direction = "up" if item["change"] > 0 else "down"
-            column.metric(
-                item["category"],
-                format_currency(abs(item["change"])),
-                delta=f"{direction} vs {item['previous_month']}",
-                delta_color="inverse" if item["change"] > 0 else "normal",
-                help=(f"{changes[0]['current_month']} compared with {changes[0]['previous_month']}. "
-                      "A month still in progress is compared with the same days of the month before."),
-            )
-    else:
-        st.caption("Import at least two comparable months of activity to see category changes.")
+    left, right = st.container(key="overview_spending_notes").columns(2)
+    with left, st.container(border=True, key="fbcard_changes"):
+        changes = [item for item in AnalyticsService.category_changes(analysis) if round(abs(item["change"]), 2)]
+        render_card_header(
+            "What changed",
+            (f"{changes[0]['current_month']} compared with {changes[0]['previous_month']}. "
+             "A month still in progress is compared with the same days of the month before.") if changes else None,
+        )
+        if changes:
+            for column, item in zip(st.columns(3), changes[:3]):
+                direction = "up" if item["change"] > 0 else "down"
+                column.metric(
+                    item["category"],
+                    format_currency(abs(item["change"])),
+                    delta=f"{direction} vs {item['previous_month']}",
+                    delta_color="inverse" if item["change"] > 0 else "normal",
+                )
+        else:
+            st.caption("Import at least two comparable months of activity to see category changes.")
+    with right, st.container(border=True, key="fbcard_unusual"):
+        render_card_header("Unusual expenses",
+                           "One-off purchases much larger than your typical one. Regular bills like rent are left out.")
+        unusual = AnalyticsService.unusual_expenses(analysis, history, recurring_exclusions())
+        if unusual:
+            for transaction in unusual:
+                st.write(
+                    f"{transaction.date.strftime('%b %-d')} · {transaction.description} · "
+                    f"{format_currency(abs(transaction.amount))}".replace("$", "\\$")
+                )
+        else:
+            st.caption("No unusually large one-off expenses in this selection.")
 
-    left, right = st.columns(2)
-    with left, st.container(border=True, key="fbcard_habits"):
+    with st.container(border=True, key="fbcard_habits"):
         weekday = AnalyticsService.weekday_spending(analysis, start_date, end_date)
         month_parts = AnalyticsService.week_of_month_spending(analysis, start_date, end_date)
         title, picker = st.container(), st.container()
@@ -1084,18 +1102,6 @@ def render_overview_spending(analysis, categories, history, start_date: date, en
                                    "first-of-month bills land in Days 1–7.",
                                    week_of_month_takeaway(month_parts))
         show_chart(make_weekday_chart(weekday) if style == "Day of week" else make_week_of_month_chart(month_parts))
-    with right, st.container(border=True, key="fbcard_unusual"):
-        render_card_header("Unusual expenses",
-                           "One-off purchases much larger than your typical one. Regular bills like rent are left out.")
-        unusual = AnalyticsService.unusual_expenses(analysis, history, recurring_exclusions())
-        if unusual:
-            for transaction in unusual:
-                st.write(
-                    f"{transaction.date.strftime('%b %-d')} · {transaction.description} · "
-                    f"{format_currency(abs(transaction.amount))}".replace("$", "\\$")
-                )
-        else:
-            st.caption("No unusually large one-off expenses in this selection.")
 
     with st.expander("Detailed tables"):
         st.markdown("**By category**")
@@ -1285,14 +1291,15 @@ def render_cash_flow_timeline(active, income, history) -> None:
     if not events:
         st.caption("No recurring bills or paydays are expected in the next 30 days.")
     else:
-        st.markdown(
-            '<p class="fb-card-sub">Blue bars are expected paydays, orange bars are expected bills. The purple line is '
-            + ("your checking balance after each one." if starting is not None
-               else "how far ahead or behind today you'd be after each one. Add your starting cash below to see a real balance.")
-            + "</p>",
-            unsafe_allow_html=True,
-        )
-        show_chart(make_cash_flow_timeline(events))
+        with st.container(border=True, key="fbcard_timeline"):
+            render_card_header(
+                "Expected paydays and bills",
+                "Blue bars are expected paydays, orange bars are expected bills. The purple line is "
+                + ("your checking balance after each one." if starting is not None
+                   else "how far ahead or behind today you'd be after each one. Add your starting cash below "
+                        "to see a real balance."),
+            )
+            show_chart(make_cash_flow_timeline(events))
         with st.expander("List of expected dates"):
             _money_table(
                 pd.DataFrame(events)[["date", "label", "amount", "running"]].rename(columns={
@@ -1371,7 +1378,7 @@ def render_overview_recurring(history) -> None:
             for key in excluded:
                 name_col, restore_col = st.columns([4, 1], vertical_alignment="center")
                 name_col.write(key)
-                if restore_col.button("Restore", key=f"recurring_restore_{_plan_key(key)}", type="tertiary",
+                if restore_col.container(horizontal=True, horizontal_alignment="right").button("Restore", key=f"recurring_restore_{_plan_key(key)}", type="tertiary",
                                       help=f"Treat {key} as recurring again"):
                     save_recurring_exclusions([item for item in excluded if item != key])
     if stopped:
@@ -1484,13 +1491,17 @@ def render_overview_balances(accounts: list[dict], history: list[dict], all_tran
         st.caption("A net worth trend appears after balances have been recorded on two different days.")
 
 
-def render_card_payment_fix(all_transactions) -> None:
-    """Offer to recategorize card payments saved before they were treated as transfers."""
-    candidates = [
+def card_payment_candidates(all_transactions) -> list:
+    """Card payments saved as Debt Payments before they were treated as transfers."""
+    return [
         item
         for item in all_transactions
         if item.category == "Debt Payments" and auto_categorize(item.description) == "Credit Card Payments"
     ]
+
+
+def render_card_payment_fix(candidates) -> None:
+    """Offer to recategorize those card payments in one click."""
     if not candidates:
         return
     st.warning(
@@ -1762,7 +1773,7 @@ def render_triage_queue() -> None:
     choices = [category for category in CATEGORIES if category != "Uncategorized"]
     for group in groups:
         key = hashlib.sha256((group["keyword"] or group["merchant"]).encode()).hexdigest()[:12]
-        with st.container(border=True, key=f"triage_{key}"):
+        with st.container(border=True, key=f"fbcard_triage_{key}"):
             st.markdown(
                 f"**{html.escape(group['merchant'])}** · {group['count']} purchase(s) · {format_currency(group['total'])}",
             )
@@ -1812,7 +1823,7 @@ def _transaction_source(item) -> str:
 def render_duplicate_group(group) -> None:
     group_key = AnalyticsService.duplicate_group_key(group)
     key = _plan_key(group_key)
-    with st.container(border=True, key=f"duplicate_{key}"):
+    with st.container(border=True, key=f"fbcard_duplicate_{key}"):
         st.markdown(f"**{html.escape(group[0].description)}** · {group[0].date.strftime('%b %-d, %Y')} · "
                     f"{format_currency(group[0].amount)} · {html.escape(group[0].account_name)}")
         # Keep a bank copy when there is one: the bank would re-create a removed one.
@@ -1821,8 +1832,8 @@ def render_duplicate_group(group) -> None:
             label_col, action_col = st.columns([3, 1], vertical_alignment="center")
             label_col.write(f"Copy {index} · {_transaction_source(item)} · {item.category}")
             removable = item.id != keep.id and not item.id.startswith("plaid:") and not item.allocations
-            if removable and action_col.button(
-                "Remove this copy", key=f"duplicate_remove_{key}_{index}", type="tertiary", width="stretch",
+            if removable and action_col.container(horizontal=True, horizontal_alignment="right").button(
+                "Remove this copy", key=f"duplicate_remove_{key}_{index}", type="tertiary",
                 help=f"Remove copy {index} of {item.description} and keep copy {group.index(keep) + 1}",
             ):
                 try:
@@ -2016,7 +2027,7 @@ def render_remove_budget_dialog(category) -> None:
 
 
 def render_budgets(transactions) -> None:
-    title, action = st.columns([3, 1], vertical_alignment="bottom")
+    title, action = st.columns([3, 1], vertical_alignment="center")
     title.header("Monthly budgets")
     action.button("New budget", icon=":material/add:", type="primary", width="stretch",
                   on_click=open_dialog, args=("budget",))
@@ -2024,7 +2035,8 @@ def render_budgets(transactions) -> None:
     budgets = repo.get_budgets()
     months = sorted({item.date.strftime("%Y-%m") for item in transactions})
     selected_month = (
-        st.selectbox("Budget month", months, index=len(months) - 1, format_func=month_name) if months else None
+        st.columns([1, 2])[0].selectbox("Budget month", months, index=len(months) - 1, format_func=month_name)
+        if months else None
     )
     if budgets and selected_month:
         statuses = AnalyticsService.budget_status(budgets, transactions, selected_month, date.today())
@@ -2040,7 +2052,6 @@ def render_budgets(transactions) -> None:
             delta_color="inverse",
         )
         for row in statuses:
-            render_progress(row["category"], row["spent"], row["limit"])
             if 0 < row["days_elapsed"] < row["days_in_month"]:
                 meta = (
                     f"Day {row['days_elapsed']} of {row['days_in_month']} · "
@@ -2053,35 +2064,39 @@ def render_budgets(transactions) -> None:
             else:
                 meta = f"Month complete · {row['spent_share']:.0f}% of budget used"
             key = _plan_key(row["category"])
-            meta_col, edit_col, remove_col = st.container(key=f"budget_card_{key}").columns(
-                [4, 1, 1], vertical_alignment="center")
-            meta_col.markdown(f'<p class="fb-budget-meta">{meta}</p>', unsafe_allow_html=True)
-            edit_col.button("Edit", key=f"budget_edit_{key}", type="tertiary", width="stretch",
-                            help=f"Change the {row['category']} limit",
-                            on_click=open_dialog, args=("budget",), kwargs={"category": row["category"]})
-            remove_col.button("Remove", key=f"budget_remove_{key}", type="tertiary", width="stretch",
-                              help=f"Remove the {row['category']} budget",
-                              on_click=open_dialog, args=("remove_budget",), kwargs={"category": row["category"]})
-            if row["status"] == "Over budget":
-                st.error(f"Over budget by {format_currency(row['spent'] - row['limit'])}")
-            elif row["status"] == "Projected to go over":
-                st.warning(
-                    plain_dollars(f"At this pace, {row['category']} reaches about {format_currency(row['projected'])} "
-                    f"by month end, {format_currency(row['projected'] - row['limit'])} over the limit.")
-                )
+            with st.container(border=True, key=f"fbcard_budget_{key}"):
+                render_progress(row["category"], row["spent"], row["limit"])
+                meta_col, actions_col = st.container(key=f"budget_card_{key}").columns(
+                    [3, 1], vertical_alignment="center")
+                meta_col.markdown(f'<p class="fb-budget-meta">{meta}</p>', unsafe_allow_html=True)
+                actions = actions_col.container(horizontal=True, horizontal_alignment="right", gap="small")
+                actions.button("Edit", key=f"budget_edit_{key}", type="tertiary",
+                               help=f"Change the {row['category']} limit",
+                               on_click=open_dialog, args=("budget",), kwargs={"category": row["category"]})
+                actions.button("Remove", key=f"budget_remove_{key}", type="tertiary",
+                               help=f"Remove the {row['category']} budget",
+                               on_click=open_dialog, args=("remove_budget",), kwargs={"category": row["category"]})
+                if row["status"] == "Over budget":
+                    st.error(f"Over budget by {format_currency(row['spent'] - row['limit'])}")
+                elif row["status"] == "Projected to go over":
+                    st.warning(
+                        plain_dollars(f"At this pace, {row['category']} reaches about {format_currency(row['projected'])} "
+                        f"by month end, {format_currency(row['projected'] - row['limit'])} over the limit.")
+                    )
     elif not budgets:
         st.info("Create a category budget to start tracking monthly limits.")
 
     unbudgeted = AnalyticsService.unbudgeted_spending(budgets, transactions, selected_month) if selected_month else []
     if unbudgeted:
-        with st.container(border=True, key="unbudgeted_spending"):
+        with st.container(border=True, key="fbcard_unbudgeted_spending"):
             total = sum((row["spent"] for row in unbudgeted), Decimal(0))
             st.markdown(f"**Unbudgeted spending: {format_currency(total)}** in {len(unbudgeted)} categor{'y' if len(unbudgeted) == 1 else 'ies'}")
             for row in unbudgeted[:3]:
                 label_col, action_col = st.columns([4, 1], vertical_alignment="center")
                 label_col.write(f"{row['category']} · {format_currency(row['spent'])}")
-                action_col.button("Set budget", key=f"budget_add_{_plan_key(row['category'])}", type="tertiary",
-                                  width="stretch", help=f"Create a budget for {row['category']}",
+                action_col.container(horizontal=True, horizontal_alignment="right").button(
+                    "Set budget", key=f"budget_add_{_plan_key(row['category'])}", type="tertiary",
+                                  help=f"Create a budget for {row['category']}",
                                   on_click=open_dialog, args=("budget",), kwargs={"category": row["category"]})
 
     if budgets and selected_month and len(months) >= 2:
@@ -2189,7 +2204,7 @@ def render_remove_goal_dialog(goal_id) -> None:
 
 
 def render_goals(transactions) -> None:
-    title, action = st.columns([3, 1], vertical_alignment="bottom")
+    title, action = st.columns([3, 1], vertical_alignment="center")
     title.header("Savings goals")
     action.button("New goal", icon=":material/add:", type="primary", width="stretch",
                   on_click=open_dialog, args=("goal",))
@@ -2201,7 +2216,6 @@ def render_goals(transactions) -> None:
         label = goal.name
         if goal.target_date:
             label += f" · target {goal.target_date.strftime('%b %-d, %Y')}"
-        render_progress(label, goal.current_amount, goal.target_amount)
         plan = AnalyticsService.goal_plan(goal, today, average_savings)
         notes = []
         if plan["complete"]:
@@ -2220,15 +2234,20 @@ def render_goals(transactions) -> None:
                     notes.append("more than your recent average net savings")
             if plan["projected_date"]:
                 notes.append(f"projected to finish around {plan['projected_date'].strftime('%b %Y')}")
-        notes_col, add_col, edit_col, remove_col = st.container(key=f"goal_card_{goal.id}").columns(
-            [3, 1, 1, 1], vertical_alignment="center")
-        notes_col.markdown(f'<p class="fb-budget-meta">{" · ".join(notes)}</p>', unsafe_allow_html=True)
-        add_col.button("Add funds", key=f"goal_add_funds_{goal.id}", type="tertiary", width="stretch",
-                       help=f"Add savings to {goal.name}", on_click=open_dialog, args=("add_funds",), kwargs={"id": goal.id})
-        edit_col.button("Edit", key=f"goal_edit_{goal.id}", type="tertiary", width="stretch",
-                        help=f"Edit {goal.name}", on_click=open_dialog, args=("goal",), kwargs={"id": goal.id})
-        remove_col.button("Remove", key=f"goal_remove_{goal.id}", type="tertiary", width="stretch",
-                          help=f"Remove {goal.name}", on_click=open_dialog, args=("remove_goal",), kwargs={"id": goal.id})
+        with st.container(border=True, key=f"fbcard_goal_{goal.id}"):
+            render_progress(label, goal.current_amount, goal.target_amount)
+            notes_col, actions_col = st.container(key=f"goal_card_{goal.id}").columns(
+                [3, 1.3], vertical_alignment="center")
+            notes_col.markdown(f'<p class="fb-budget-meta">{" · ".join(notes)}</p>', unsafe_allow_html=True)
+            actions = actions_col.container(horizontal=True, horizontal_alignment="right", gap="small")
+            actions.button("Add funds", key=f"goal_add_funds_{goal.id}", type="tertiary",
+                           help=f"Add savings to {goal.name}", on_click=open_dialog, args=("add_funds",),
+                           kwargs={"id": goal.id})
+            actions.button("Edit", key=f"goal_edit_{goal.id}", type="tertiary",
+                           help=f"Edit {goal.name}", on_click=open_dialog, args=("goal",), kwargs={"id": goal.id})
+            actions.button("Remove", key=f"goal_remove_{goal.id}", type="tertiary",
+                           help=f"Remove {goal.name}", on_click=open_dialog, args=("remove_goal",),
+                           kwargs={"id": goal.id})
     if not goals:
         st.info("Create a goal for an emergency fund, trip, or major purchase.")
     elif average_savings is not None:
@@ -2445,7 +2464,7 @@ def render_bank_connections() -> None:
     items = plaid_repo.get_items()
     if items:
         for item in items:
-            with st.container(border=True):
+            with st.container(border=True, key=f"fbcard_bank_{_plan_key(item.item_id)}"):
                 heading, status = st.columns([3, 1])
                 heading.markdown(f"**{item.institution_name}**")
                 account_count = len(plaid_repo.get_accounts(item.item_id))
@@ -2598,7 +2617,7 @@ def render_sign_check(parsed, account_type: str, sign_key: str, convention: str 
     evidence = sign_evidence(parsed, account_type)
     counts = (f"{evidence['money_out']} money out ({format_currency(evidence['out_total'])}) · "
               f"{evidence['money_in']} money in ({format_currency(evidence['in_total'])})")
-    with st.container(border=True, key="sign_check"):
+    with st.container(border=True, key="fbcard_sign_check"):
         if convention is None:
             suggested = "outflow_positive" if evidence["looks_reversed"] else "outflow_negative"
             st.markdown("**This file has one Amount column. How does it show money out?**")
@@ -3002,7 +3021,7 @@ def render_filter_bar(catalog) -> dict:
         set(selected_accounts) != set(account_options),
         set(selected_categories) != set(category_options),
     ))
-    with st.container(key="fbcard_filters"):
+    with st.container(key="filter_bar"):
         range_col, search_col, panel_col = st.container(key="filter_search_row").columns(
             [1.6, 1.6, 1], vertical_alignment="center")
         range_col.selectbox(

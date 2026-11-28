@@ -71,9 +71,9 @@ authenticated Supabase user; the migration never guesses account ownership.
 ## Dashboard features
 
 A sticky menu across the top moves among Overview, Transactions, Budgets & goals, Compare,
-Accounts, and Settings. Each item has an icon and a one-line description of what it is for,
-and Transactions shows how many still need a category. On phones the descriptions hide and
-the menu scrolls sideways. **Add data** (connect a bank or upload a statement) and **Account**
+Accounts, and Settings. Each item has an icon, and resting the pointer on it for 3 seconds
+shows a one-line description of what it is for. Transactions shows how many still need a
+category. On phones the menu scrolls sideways. **Add data** (connect a bank or upload a statement) and **Account**
 (guide, log out) sit at the top right. Each view keeps its place after saving.
 
 Light and dark themes are both built in. The app follows the device setting, and anyone can
